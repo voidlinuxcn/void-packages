@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - 'srcpkgs/**'
-      - 'scripts/**'
+      - 'scripts/build.sh'
       - '.github/workflows/build.yml'
 permissions:
   contents: read

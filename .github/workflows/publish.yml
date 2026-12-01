@@ -1,0 +1,53 @@
+name: Publish XBPS repository
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Build XBPS packages run ID
+        required: true
+        type: string
+  workflow_run:
+    workflows: [Build XBPS packages]
+    types: [completed]
+    branches: [main]
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: publish-xbps-current
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Install static XBPS
+        run: |
+          set -euo pipefail
+          mkdir -p xbps
+          curl -fL --retry 3 https://repo-default.voidlinux.org/static/xbps-static-latest.x86_64-musl.tar.xz | tar -xJ -C xbps
+          echo "$GITHUB_WORKSPACE/xbps/usr/bin" >> "$GITHUB_PATH"
+      - name: Publish signed packages and indexes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
+          XBPS_PRIVATE_KEY: ${{ secrets.XBPS_PRIVATE_KEY }}
+          GITLAB_DEPLOY_TOKEN: ${{ secrets.GITLAB_DEPLOY_TOKEN }}
+        run: python3 scripts/publish.py
+      - name: Verify remote XBPS indexes
+        run: |
+          set -euo pipefail
+          for arch in x86_64 aarch64; do
+            for url in "https://github.com/$GITHUB_REPOSITORY/releases/download/repo-xbps" "https://gitlab.com/api/v4/projects/89736315/packages/generic/xbps/current"; do
+              root=$(mktemp -d)
+              mkdir -p "$root/etc/xbps.d"
+              XBPS_ARCH="$arch" xbps-install -S -y -r "$root" -C "$root/etc/xbps.d" --repository="$url"
+              XBPS_ARCH="$arch" xbps-query -r "$root" -C "$root/etc/xbps.d" --repository="$url" -Rs .
+              rm -rf "$root"
+            done
+          done
