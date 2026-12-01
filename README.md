@@ -20,7 +20,7 @@ Verify the repository key before accepting it. The SHA-256 of the PEM public key
 
 ## Build and publish
 
-Recipes live under `srcpkgs/` and use official Void xbps-src. Build workflow creates native artifacts; Publish workflow automatically publishes successful main builds or accepts an existing successful run ID. Published package filenames are immutable: bump revision to replace a build. Previous packages remain available; index generation selects the newest versions. GitHub Release is the primary copy; GitLab is a public generic registry mirror. Package files/signatures precede index updates. Old versions are retained for now.
+Recipes live under `srcpkgs/` and use official Void xbps-src. Build workflow creates native artifacts; Publish workflow automatically publishes successful main builds or accepts an existing successful run ID. Published package filenames are immutable: bump revision to replace a build. Each package name and architecture retains only the newest version according to XBPS version comparison. GitHub Release is the primary copy; GitLab is a public generic registry mirror. Package files/signatures precede index updates. GitHub obsolete package assets and signatures are pruned after both indexes pass remote validation. GitLab runs daily scheduled cleanup (with a one-hour grace period), using its own short-lived CI job token and verifying both mirrors before deleting obsolete package files and duplicate indexes.
 
 Required repository secrets: XBPS_PRIVATE_KEY and GITLAB_DEPLOY_TOKEN. The latter is restricted to the GitLab package registry. No GitLab CI required.
 
