@@ -138,8 +138,16 @@ def verify_xbps(url):
             config = Path(tmp) / "etc/xbps.d"
             config.mkdir(parents=True)
             env = dict(os.environ, XBPS_ARCH=arch)
-            run("xbps-install", "-S", "-y", "-r", tmp, "-C", str(config),
-                "--repository=" + url, env=env)
+            # The key prompt is independent of -y. Only accept after the caller
+            # has matched the remote index bytes to our locally signed index.
+            result = subprocess.run(
+                ["xbps-install", "-S", "-y", "-r", tmp, "-C", str(config),
+                 "--repository=" + url], env=env, input="y\n", text=True,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            print(result.stdout, end="", flush=True)
+            result.check_returncode()
+            if "62:5a:f4:ab:ac:6b:22:e1:6f:fa:30:1a:8e:d5:04:e0" not in result.stdout.lower():
+                raise ValueError("Unexpected XBPS signing fingerprint")
             run("xbps-query", "-r", tmp, "-C", str(config),
                 "--repository=" + url, "-Rs", ".", env=env)
 
