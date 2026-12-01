@@ -1,0 +1,55 @@
+name: Build XBPS packages
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'srcpkgs/**'
+      - 'scripts/**'
+      - '.github/workflows/build.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check recipes
+        run: |
+          if [ ! -d srcpkgs ]; then
+            echo "No recipes imported yet."
+            exit 1
+          fi
+      - name: Install static XBPS
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          mkdir -p xbps
+          curl -fL --retry 3 "https://repo-default.voidlinux.org/static/xbps-static-latest.$ARCH-musl.tar.xz" | tar -xJ -C xbps
+          echo "$GITHUB_WORKSPACE/xbps/usr/bin" >> "$GITHUB_PATH"
+      - name: Bootstrap
+        run: |
+          git clone --depth=1 https://github.com/void-linux/void-packages.git upstream
+          cp -a srcpkgs/. upstream/srcpkgs/
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          cd upstream
+          ./xbps-src binary-bootstrap
+      - name: Build recipes
+        run: |
+          bash scripts/build.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xbps-${{ matrix.arch }}
+          path: upstream/hostdir/binpkgs/*.xbps
+          if-no-files-found: warn
+          retention-days: 7
