@@ -38,10 +38,10 @@ jobs:
           echo "$GITHUB_WORKSPACE/xbps/usr/bin" >> "$GITHUB_PATH"
       - name: Bootstrap
         run: |
-          git clone --depth=1 https://github.com/void-linux/void-packages.git upstream
-          cp -a srcpkgs/. upstream/srcpkgs/
+          git clone --depth=1 https://github.com/void-linux/void-packages.git upstream-build
+          cp -a srcpkgs/. upstream-build/srcpkgs/
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-          cd upstream
+          cd upstream-build
           ./xbps-src binary-bootstrap
       - name: Build recipes
         run: |
@@ -50,6 +50,6 @@ jobs:
         if: always()
         with:
           name: xbps-${{ matrix.arch }}
-          path: upstream/hostdir/binpkgs/*.xbps
+          path: upstream-build/hostdir/binpkgs/*.xbps
           if-no-files-found: warn
           retention-days: 7

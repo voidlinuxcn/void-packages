@@ -1,0 +1,13 @@
+# Template file for 'dms-greeter'
+#
+# Transitional package: pulls in dux-greeter, which replaces it, so
+# `xbps-install -Su` moves existing installs to the new name.
+pkgname=dms-greeter
+version=2.0.0
+revision=2
+metapackage=yes
+depends="dux-greeter"
+short_desc="Transitional package for dux-greeter"
+maintainer="AvengeMedia <AvengeMedia.US@gmail.com>"
+license="Public Domain"
+homepage="https://github.com/duxlabs-dev/dux-greeter"

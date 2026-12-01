@@ -1,0 +1,13 @@
+# Template file for 'dgop'
+#
+# Transitional package: pulls in dux-gop, which replaces it, so
+# `xbps-install -Su` moves existing installs to the new name.
+pkgname=dgop
+version=2.1.1
+revision=2
+metapackage=yes
+depends="dux-gop"
+short_desc="Transitional package for dux-gop"
+maintainer="AvengeMedia <AvengeMedia.US@gmail.com>"
+license="Public Domain"
+homepage="https://github.com/duxlabs-dev/dux-gop"

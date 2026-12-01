@@ -1,0 +1,13 @@
+# Template file for 'dankcalendar'
+#
+# Transitional package: pulls in dux-calendar, which replaces it, so
+# `xbps-install -Su` moves existing installs to the new name.
+pkgname=dankcalendar
+version=2.1.2
+revision=2
+metapackage=yes
+depends="dux-calendar"
+short_desc="Transitional package for dux-calendar"
+maintainer="AvengeMedia <AvengeMedia.US@gmail.com>"
+license="Public Domain"
+homepage="https://github.com/duxlabs-dev/dux-calendar"
