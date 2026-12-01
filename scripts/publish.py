@@ -101,6 +101,49 @@ def gh_put(repo, release_id, path, assets, mutable=False):
         raise ValueError(f"GitHub asset checksum mismatch: {path.name}")
     assets[path.name] = actual
 
+def package_parts(name):
+    match = PKG.fullmatch(name)
+    if not match:
+        raise ValueError(f"Invalid package filename: {name}")
+    arch = match.group(1)
+    pkgver = name[:-(len(arch) + 6)]
+    pkgname = subprocess.check_output(
+        ["xbps-uhelper", "getpkgname", pkgver], text=True).strip()
+    if not pkgname:
+        raise ValueError(f"Invalid pkgver: {pkgver}")
+    return (pkgname, arch), pkgver
+
+
+def newest_packages(paths):
+    latest = {}
+    for p in sorted(paths):
+        group, version = package_parts(p.name)
+        if group not in latest:
+            latest[group] = (p, version)
+            continue
+        old, oldver = latest[group]
+        code = subprocess.run(["xbps-uhelper", "cmpver", version, oldver]).returncode
+        if code == 1:
+            latest[group] = (p, version)
+        elif code == 0 and old.name != p.name:
+            raise ValueError(f"Ambiguous equal versions: {p.name} and {old.name}")
+        elif code not in (0, 255):
+            raise ValueError(f"xbps-uhelper cmpver failed: {code}")
+    return sorted(p for p, _ in latest.values())
+
+
+def verify_xbps(url):
+    for arch in ARCHES:
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "etc/xbps.d"
+            config.mkdir(parents=True)
+            env = dict(os.environ, XBPS_ARCH=arch)
+            run("xbps-install", "-S", "-y", "-r", tmp, "-C", str(config),
+                "--repository=" + url, env=env)
+            run("xbps-query", "-r", tmp, "-C", str(config),
+                "--repository=" + url, "-Rs", ".", env=env)
+
+
 def main():
     repo = os.environ["GITHUB_REPOSITORY"]
     source_id = os.environ["SOURCE_RUN_ID"]
@@ -169,7 +212,7 @@ def main():
         if oldpub.exists() and oldpub.read_bytes() != pub.read_bytes():
             raise ValueError("Signing key differs from existing release")
         oldpub.write_bytes(pub.read_bytes())
-        packages = sorted(dest.glob("*.xbps"))
+        packages = newest_packages(dest.glob("*.xbps"))
         for arch in ARCHES:
             selected = [str(p) for p in packages if p.name.endswith((f".{arch}.xbps", ".noarch.xbps"))]
             env = dict(os.environ, XBPS_ARCH=arch)
@@ -195,7 +238,7 @@ def main():
         sums = dest / "SHA256SUMS"
         sums.write_text("".join(f"{sha(p)}  {p.name}\n" for p in payload + indexes + [manifest]))
         if not release:
-            run("gh", "release", "create", TAG, "--repo", repo, "--target", source["head_sha"],
+            run("gh", "release", "create", TAG, "--repo", repo, "--target", "main",
                 "--title", "Void Linux CN XBPS repository", "--latest=false",
                 "--notes", "Rolling signed XBPS repository for x86_64 and aarch64. Verify the public key before trusting it.")
             release = gh_json(f"repos/{repo}/releases/tags/{TAG}")
@@ -215,6 +258,17 @@ def main():
                 raise ValueError(f"GitHub public checksum mismatch: {p.name}")
             if public_sha(GITLAB + "/" + quote(p.name)) != sha(p):
                 raise ValueError(f"GitLab public checksum mismatch: {p.name}")
+        # Prune only after both mirrors expose the same validated indexes.
+        verify_xbps(github)
+        verify_xbps(GITLAB)
+        keep = {p.name for p in payload + indexes + [manifest, sums]}
+        for name, asset in sorted(assets.items()):
+            if name in keep:
+                continue
+            if PKG.fullmatch(name) or (name.endswith(".sig2") and PKG.fullmatch(name[:-5])):
+                run("gh", "api", "--method", "DELETE",
+                    f"repos/{repo}/releases/assets/{asset['id']}")
+                print(f"Pruned GitHub obsolete asset: {name}", flush=True)
         print(f"Published {len(packages)} packages from run {source_id}", flush=True)
 
 if __name__ == "__main__":
