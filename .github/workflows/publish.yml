@@ -39,7 +39,3 @@ jobs:
           XBPS_PRIVATE_KEY: ${{ secrets.XBPS_PRIVATE_KEY }}
           GITLAB_DEPLOY_TOKEN: ${{ secrets.GITLAB_DEPLOY_TOKEN }}
         run: python3 scripts/publish.py
-      - name: Prune GitLab obsolete packages and duplicate files
-        env:
-          GITLAB_CLEANUP_TOKEN: ${{ secrets.GITLAB_CLEANUP_TOKEN }}
-        run: python3 scripts/cleanup-gitlab.py
