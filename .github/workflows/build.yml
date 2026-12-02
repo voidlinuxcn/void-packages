@@ -39,6 +39,10 @@ jobs:
       - name: Bootstrap
         run: |
           git clone --depth=1 https://github.com/void-linux/void-packages.git upstream-build
+          # The official Wayland client is a qt6-base subpackage symlink.
+          if [ -L upstream-build/srcpkgs/qt6-wayland-client ]; then
+            rm upstream-build/srcpkgs/qt6-wayland-client
+          fi
           cp -a srcpkgs/. upstream-build/srcpkgs/
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           cd upstream-build

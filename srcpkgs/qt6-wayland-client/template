@@ -1,0 +1,71 @@
+# Template file for 'qt6-wayland-client'
+# Built from Void's qt6-base recipe to keep the official Qt feature set and ABI.
+pkgname=qt6-wayland-client
+version=6.11.2
+revision=2
+build_style=cmake
+configure_args="-DINSTALL_DATADIR=share/qt6
+ -DINSTALL_ARCHDATADIR=lib${XBPS_TARGET_WORDSIZE}/qt6
+ -DINSTALL_BINDIR=lib${XBPS_TARGET_WORDSIZE}/qt6/bin
+ -DINSTALL_MKSPECSDIR=lib${XBPS_TARGET_WORDSIZE}/qt6/mkspecs
+ -DINSTALL_INCLUDEDIR=include/qt6
+ -DINSTALL_EXAMPLESDIR=lib${XBPS_TARGET_WORDSIZE}/qt6/examples
+ -DINSTALL_TESTSDIR=lib${XBPS_TARGET_WORDSIZE}/qt6/tests
+ -DINSTALL_SYSCONFDIR=/etc/xdg
+ -DQT_FEATURE_openssl_linked=ON
+ -DQT_FEATURE_system_sqlite=ON
+ -DQT_FEATURE_system_xcb_xinput=ON
+ -DQT_FEATURE_libproxy=ON
+ -DQT_FEATURE_qmake=ON
+ -DQT_FEATURE_wayland=ON
+ -DBUILD_WITH_PCH=OFF"
+hostmakedepends="perl pkg-config xmlstarlet wayland-devel"
+makedepends="zlib-devel libzstd-devel dbus-devel libmd4c-devel
+ double-conversion-devel glib-devel libxcb-devel libSM-devel
+ xcb-util-image-devel xcb-util-keysyms-devel
+ xcb-util-renderutil-devel xcb-util-wm-devel
+ MesaLib-devel pcre2-devel icu-devel mtdev-devel harfbuzz-devel
+ libpng-devel tslib-devel libinput-devel gtk+3-devel
+ libmariadbclient-devel postgresql-libs-devel
+ unixodbc-devel cups-devel libproxy-devel brotli-devel
+ sqlite-devel mit-krb5-devel vulkan-loader-devel libb2-devel
+ xcb-util-cursor-devel wayland-devel"
+depends="qt6-core>=${version}_1 qt6-gui>=${version}_1"
+short_desc="Cross-platform application and UI framework - Wayland client"
+maintainer="John <me@johnnynator.dev>"
+license="GPL-3.0-only WITH Qt-GPL-exception-1.0, LGPL-3.0-only, GPL-2.0-or-later"
+homepage="https://www.qt.io"
+distfiles="https://download.qt.io/official_releases/qt/${version%.*}/${version}/submodules/qtbase-everywhere-src-${version}.tar.xz"
+checksum=5b2e00eccaf5a4d8c14134ffa0ea8dfd0a35ae1ffc7f8d87fa4305a1ed23cf22
+python_version=3
+
+if [ "$CROSS_BUILD" ]; then
+	hostmakedepends+=" qt6-base"
+	# QtSetup fails native builds if this is set
+	configure_args+=" -DQT_FORCE_BUILD_TOOLS=true"
+fi
+
+if [ "$XBPS_CHECK_PKGS" ]; then
+	configure_args+=" -DQT_BUILD_TESTS=ON -DQT_BUILD_TESTS_BY_DEFAULT=OFF"
+fi
+
+do_check() {
+	cd "${cmake_builddir:-build}"
+	ninja ${makejobs} tst_seat
+	ctest --output-on-failure --no-tests=error -R '^tst_seat$'
+}
+
+do_install() {
+	# Use the same file split as Void's qt6-base runtime subpackage.
+	local staging="$wrksrc/qt-install"
+	local libdir="usr/lib"
+	local plugins="$libdir/qt6/plugins"
+	local staged_plugins="$staging/usr/lib${XBPS_TARGET_WORDSIZE}/qt6/plugins"
+	DESTDIR="$staging" cmake --install "${cmake_builddir:-build}"
+	vmkdir "$libdir"
+	vmkdir "$plugins/platforms"
+	cp -a "$staging/$libdir"/libQt6WaylandClient.so.* \
+		"$staging/$libdir"/libQt6WlShellIntegration.so.* "$DESTDIR/$libdir/"
+	cp -a "$staged_plugins"/wayland* "$DESTDIR/$plugins/"
+	cp -a "$staged_plugins/platforms/libqwayland.so" "$DESTDIR/$plugins/platforms/"
+}

@@ -1,0 +1,150 @@
+Subject: xdg-shell: keep an active move grab for a touch serial
+
+Clients can repeat xdg_toplevel.move with the original touch serial.
+Replacing the active grab replays the displacement from the original
+contact and can overscroll the tiling view or move a floating window
+beyond the finger. Keep the existing gesture for that contact.
+
+diff --git a/src/handlers/xdg_shell.rs b/src/handlers/xdg_shell.rs
+index 38440c9..868bfa2 100644
+--- a/src/handlers/xdg_shell.rs
++++ b/src/handlers/xdg_shell.rs
+@@ -98,7 +98,8 @@ impl XdgShellHandler for State {
+         // See if this comes from a touch grab.
+         if let Some(touch) = self.niri.seat.get_touch() {
+             touch.with_grab(|grab_serial, grab| {
+-                if grab_serial == serial {
++                // A repeated move request must not restart the active gesture.
++                if grab_serial == serial && !grab.as_any().is::<MoveGrab>() {
+                     let start_data = grab.start_data();
+                     if let Some((focus, _)) = &start_data.focus {
+                         if focus.id().same_client_as(&wl_surface.id()) {
+diff --git a/src/tests/client.rs b/src/tests/client.rs
+index 7776b6a..9223920 100644
+--- a/src/tests/client.rs
++++ b/src/tests/client.rs
+@@ -30,6 +30,7 @@ use wayland_client::protocol::wl_compositor::WlCompositor;
+ use wayland_client::protocol::wl_display::WlDisplay;
+ use wayland_client::protocol::wl_output::{self, WlOutput};
+ use wayland_client::protocol::wl_registry::{self, WlRegistry};
++use wayland_client::protocol::wl_seat::WlSeat;
+ use wayland_client::protocol::wl_surface::{self, WlSurface};
+ use wayland_client::{Connection, Dispatch, Proxy as _, QueueHandle};
+ 
+@@ -51,6 +52,7 @@ pub struct State {
+     pub outputs: HashMap<WlOutput, String>,
+ 
+     pub compositor: Option<WlCompositor>,
++    pub seat: Option<WlSeat>,
+     pub xdg_wm_base: Option<XdgWmBase>,
+     pub layer_shell: Option<ZwlrLayerShellV1>,
+     pub spbm: Option<WpSinglePixelBufferManagerV1>,
+@@ -177,6 +179,7 @@ impl Client {
+             globals: Vec::new(),
+             outputs: HashMap::new(),
+             compositor: None,
++            seat: None,
+             xdg_wm_base: None,
+             layer_shell: None,
+             spbm: None,
+@@ -506,6 +509,8 @@ impl Dispatch<WlRegistry, ()> for State {
+                 if interface == WlCompositor::interface().name {
+                     let version = min(version, WlCompositor::interface().version);
+                     state.compositor = Some(registry.bind(name, version, qh, ()));
++                } else if interface == WlSeat::interface().name {
++                    state.seat = Some(registry.bind(name, 1, qh, ()));
+                 } else if interface == XdgWmBase::interface().name {
+                     let version = min(version, XdgWmBase::interface().version);
+                     state.xdg_wm_base = Some(registry.bind(name, version, qh, ()));
+@@ -537,6 +542,8 @@ impl Dispatch<WlRegistry, ()> for State {
+     }
+ }
+ 
++wayland_client::delegate_noop!(State: ignore WlSeat);
++
+ impl Dispatch<WlOutput, ()> for State {
+     fn event(
+         state: &mut Self,
+diff --git a/src/tests/floating.rs b/src/tests/floating.rs
+index 3ceedfd..8425ad7 100644
+--- a/src/tests/floating.rs
++++ b/src/tests/floating.rs
+@@ -2,10 +2,14 @@ use client::ClientId;
+ use insta::assert_snapshot;
+ use niri_config::Config;
+ use niri_ipc::SizeChange;
+-use smithay::utils::Point;
++use smithay::input::touch::{DownEvent, MotionEvent};
++use smithay::reexports::wayland_server::Resource as _;
++use smithay::utils::{Point, SERIAL_COUNTER};
++use smithay::wayland::shell::xdg::XdgShellHandler as _;
+ use wayland_client::protocol::wl_surface::WlSurface;
+ 
+ use super::*;
++use crate::input::move_grab::MoveGrab;
+ 
+ // Sets up a fixture with two outputs and 100×100 window.
+ fn set_up() -> (Fixture, ClientId, WlSurface) {
+@@ -409,6 +413,62 @@ fn moving_to_floating_doesnt_cancel_resize() {
+     );
+ }
+ 
++#[test]
++fn repeating_a_touch_move_preserves_the_active_gesture() {
++    for floating in [false, true] {
++        let (mut f, id, _) = set_up();
++        if floating {
++            f.niri().layout.toggle_window_floating(None);
++            f.double_roundtrip(id);
++        }
++
++        let state = f.niri_state();
++        let touch = state.niri.seat.add_touch();
++        let (_, mapped) = state.niri.layout.windows().next().unwrap();
++        let toplevel = mapped.toplevel().clone();
++        let surface = toplevel.wl_surface().clone();
++        let seat = state.niri.seat.client_seats(&surface.client().unwrap())[0].clone();
++
++        let slot = Some(0).into();
++        let serial = SERIAL_COUNTER.next_serial();
++        touch.down(
++            state,
++            Some((surface, Point::default())),
++            &DownEvent {
++                slot,
++                serial,
++                location: Point::from((200., 200.)),
++                time: 10,
++            },
++        );
++        state.move_request(toplevel.clone(), seat.clone(), serial);
++        touch.motion(
++            state,
++            None,
++            &MotionEvent {
++                slot,
++                location: Point::from((270., 200.)),
++                time: 20,
++            },
++        );
++        touch.frame(state);
++
++        let gesture_is_active = || {
++            touch.with_grab(|_, grab| {
++                let grab = grab.as_any().downcast_ref::<MoveGrab>().unwrap();
++                if floating {
++                    grab.is_move()
++                } else {
++                    grab.view_offset_output().is_some()
++                }
++            }) == Some(true)
++        };
++        assert!(gesture_is_active());
++        state.move_request(toplevel, seat, serial);
++        assert!(gesture_is_active());
++    }
++}
++
+ #[test]
+ fn interactive_move_unfullscreen_to_floating_restores_size() {
+     let (mut f, id, surface) = set_up();

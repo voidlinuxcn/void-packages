@@ -1,0 +1,179 @@
+Subject: Wayland: consume decoration touches when they begin
+
+The decoration handler can consume a pressed point before touch_frame
+advances the pending state. Subsequent motion and release then replay
+the press and repeatedly request an interactive move. Offer the press
+to the decoration once and keep that contact out of the application
+touch stream through release or cancellation.
+
+diff --git a/src/plugins/platforms/wayland/qwaylandinputdevice.cpp b/src/plugins/platforms/wayland/qwaylandinputdevice.cpp
+index 8475d74..c77474c 100644
+--- a/src/plugins/platforms/wayland/qwaylandinputdevice.cpp
++++ b/src/plugins/platforms/wayland/qwaylandinputdevice.cpp
+@@ -1480,9 +1480,16 @@ void QWaylandInputDevice::Touch::touch_down(uint32_t serial,
+ 
+     mParent->mTime = time;
+     mParent->mSerial = serial;
++    mParent->mQDisplay->setLastInputDevice(mParent, serial, window);
++    const QPointF position(wl_fixed_to_double(x), wl_fixed_to_double(y));
++    const QPointF globalPosition = window->mapToGlobalF(window->mapFromWlSurface(position));
++    if (window->touchDragDecoration(mParent, position, globalPosition,
++                                    QEventPoint::Pressed, mParent->modifiers())) {
++        mDecorationTouchIds.insert(id);
++        return;
++    }
++
+     mFocus = window;
+-    mParent->mQDisplay->setLastInputDevice(mParent, serial, mFocus);
+-    QPointF position(wl_fixed_to_double(x), wl_fixed_to_double(y));
+     mParent->handleTouchPoint(id, QEventPoint::Pressed, position);
+ }
+ 
+@@ -1490,6 +1497,9 @@ void QWaylandInputDevice::Touch::touch_up(uint32_t serial, uint32_t time, int32_
+ {
+     Q_UNUSED(serial);
+     mParent->mTime = time;
++    if (mDecorationTouchIds.remove(id))
++        return;
++
+     mParent->handleTouchPoint(id, QEventPoint::Released);
+ 
+     if (allTouchPointsReleased()) {
+@@ -1510,11 +1520,15 @@ void QWaylandInputDevice::Touch::touch_motion(uint32_t time, int32_t id, wl_fixe
+ {
+     QPointF position(wl_fixed_to_double(x), wl_fixed_to_double(y));
+     mParent->mTime = time;
++    if (mDecorationTouchIds.contains(id))
++        return;
++
+     mParent->handleTouchPoint(id, QEventPoint::Updated, position);
+ }
+ 
+ void QWaylandInputDevice::Touch::touch_cancel()
+ {
++    mDecorationTouchIds.clear();
+     mPendingTouchPoints.clear();
+ 
+     mFocus = nullptr;
+@@ -1591,21 +1605,8 @@ void QWaylandInputDevice::Touch::touch_frame()
+ 
+     QWindow *window = mFocus ? mFocus->window() : nullptr;
+ 
+-    if (mFocus) {
+-        // Returns a reference to the last item in the list. The list must not be empty.
+-        // If the list can be empty, call isEmpty() before calling this function.
+-        // See: https://doc.qt.io/qt-5.15/qlist.html#last
+-        if (mPendingTouchPoints.empty())
+-            return;
+-        const QWindowSystemInterface::TouchPoint &tp = mPendingTouchPoints.constLast();
+-        // When the touch event is received, the global pos is calculated with the margins
+-        // in mind. Now we need to adjust again to get the correct local pos back.
+-        QMargins margins = mFocus->clientSideMargins();
+-        QPoint p = tp.area.center().toPoint();
+-        QPointF localPos(mFocus->mapFromGlobal(p) + QPoint(margins.left(), margins.top()));
+-        if (mFocus->touchDragDecoration(mParent, localPos, tp.area.center(), tp.state, mParent->modifiers()))
+-            return;
+-    }
++    if (mPendingTouchPoints.empty())
++        return;
+ 
+     QWindowSystemInterface::handleTouchEvent(window, mParent->mTime, mParent->mTouchDevice, mPendingTouchPoints, mParent->modifiers());
+ 
+diff --git a/src/plugins/platforms/wayland/qwaylandinputdevice_p.h b/src/plugins/platforms/wayland/qwaylandinputdevice_p.h
+index aeb7b4c..0a4e71d 100644
+--- a/src/plugins/platforms/wayland/qwaylandinputdevice_p.h
++++ b/src/plugins/platforms/wayland/qwaylandinputdevice_p.h
+@@ -21,6 +21,7 @@
+ #include <QtWaylandClient/private/qwaylandwindow_p.h>
+ 
+ #include <QtCore/QScopedPointer>
++#include <QtCore/QSet>
+ #include <QSocketNotifier>
+ #include <QObject>
+ #include <QTimer>
+@@ -433,6 +434,7 @@ public:
+     QWaylandInputDevice *mParent = nullptr;
+     QPointer<QWaylandWindow> mFocus;
+     QList<QWindowSystemInterface::TouchPoint> mPendingTouchPoints;
++    QSet<int32_t> mDecorationTouchIds;
+ };
+ 
+ class QWaylandPointerEvent
+diff --git a/tests/auto/wayland/seat/tst_seat.cpp b/tests/auto/wayland/seat/tst_seat.cpp
+index 45ae725..b7bfb63 100644
+--- a/tests/auto/wayland/seat/tst_seat.cpp
++++ b/tests/auto/wayland/seat/tst_seat.cpp
+@@ -43,6 +43,7 @@ private slots:
+ 
+     // Touch tests
+     void createsTouch();
++    void decorationTouchSendsOneMove();
+     void singleTap();
+     void singleTapFloat();
+     void multiTouch();
+@@ -437,6 +438,46 @@ public:
+     QList<Event> m_events;
+ };
+ 
++void tst_seat::decorationTouchSendsOneMove()
++{
++    TouchWindow window;
++    window.resize(320, 140);
++    QCOMPOSITOR_TRY_VERIFY(xdgSurface() && xdgSurface()->m_committedConfigureSerial);
++    QTRY_VERIFY(window.frameMargins().top() > 8);
++    const int titleY = window.frameMargins().top() / 2;
++
++    exec([&] {
++        auto *t = touch();
++        auto *c = client();
++        t->sendDown(xdgToplevel()->surface(), {70, titleY}, 1);
++        t->sendFrame(c);
++        t->sendMotion(c, {80, titleY}, 1);
++        t->sendFrame(c);
++        t->sendMotion(c, {90, titleY}, 1);
++        t->sendFrame(c);
++        t->sendUp(c, 1);
++        t->sendFrame(c);
++    });
++
++    xdgPingAndWaitForPong();
++    QCOMPOSITOR_COMPARE(xdgToplevel()->m_moveRequestCount, 1u);
++    QVERIFY(window.m_events.isEmpty());
++
++    // A new touch reusing the ID must reach the application normally.
++    const int contentY = window.frameMargins().top() + 20;
++    exec([&] {
++        auto *t = touch();
++        auto *c = client();
++        t->sendDown(xdgToplevel()->surface(), {70, contentY}, 1);
++        t->sendFrame(c);
++        t->sendUp(c, 1);
++        t->sendFrame(c);
++    });
++    QTRY_COMPARE(window.m_events.size(), 2);
++    QCOMPARE(window.m_events.first().type, QEvent::TouchBegin);
++    QCOMPARE(window.m_events.last().type, QEvent::TouchEnd);
++}
++
+ void tst_seat::singleTap()
+ {
+     TouchWindow window;
+diff --git a/tests/auto/wayland/shared/xdgshell.h b/tests/auto/wayland/shared/xdgshell.h
+index 7eab802..d200391 100644
+--- a/tests/auto/wayland/shared/xdgshell.h
++++ b/tests/auto/wayland/shared/xdgshell.h
+@@ -101,12 +101,14 @@ public:
+     Surface *surface() { return m_xdgSurface->m_surface; }
+ 
+     XdgSurface *m_xdgSurface = nullptr;
++    uint m_moveRequestCount = 0;
+     struct DoubleBufferedState {
+         QSize minSize = {0, 0};
+         QSize maxSize = {0, 0};
+     } m_pending, m_committed;
+ 
+ protected:
++    void xdg_toplevel_move(Resource *, wl_resource *, uint32_t) override { ++m_moveRequestCount; }
+     void xdg_toplevel_set_max_size(Resource *resource, int32_t width, int32_t height) override;
+     void xdg_toplevel_set_min_size(Resource *resource, int32_t width, int32_t height) override;
+ };
