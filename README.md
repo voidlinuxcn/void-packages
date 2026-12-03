@@ -89,3 +89,15 @@ around a black window seen with fractional scaling on Niri. To start one
 session under XWayland, use `GDK_BACKEND=x11 flclash`. The package does not
 install a runit service. Privileged TUN and Wayland global hotkeys were not
 verified.
+
+### Clash Verge Rev
+
+Install `clash-verge-rev` with XBPS on glibc x86_64 or aarch64 and launch
+`clash-verge`. When the upstream system service dialog appears on Void, select
+**Continue with Sidecar** to start the unprivileged Mihomo core for that session.
+This mode was tested with a local HTTP request through the proxy on aarch64.
+
+The package does not install a runit service. The upstream repair action
+expects systemd, and service mode and TUN are unavailable on the tested
+configuration. Use a short `XDG_DATA_HOME` if the Sidecar socket path exceeds
+the Unix-domain socket length limit.

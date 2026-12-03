@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../upstream-build"
-packages=(dux-gop dux-search dux-calendar dux-files dux-qt-base dux-edit dux-icons dux-greeter dgop danksearch dankcalendar dms-greeter dms dms-git niri qt6-wayland-client ydotool iio-niri gui-for-clash gui-for-singbox flclash)
+packages=(dux-gop dux-search dux-calendar dux-files dux-qt-base dux-edit dux-icons dux-greeter dgop danksearch dankcalendar dms-greeter dms dms-git niri qt6-wayland-client ydotool iio-niri gui-for-clash gui-for-singbox flclash clash-verge-rev)
 if (( $# )); then packages=("$@"); fi
 failed=()
 for pkg in "${packages[@]}"; do
