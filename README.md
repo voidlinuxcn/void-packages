@@ -45,3 +45,22 @@ spawn-at-startup "iio-niri" "listen" "--monitor" "DSI-1"
 
 Use `iio-niri msg toggle-lock-rotation` to toggle rotation lock and
 `iio-niri msg print-state` to check its current state.
+
+### Dux Modular Shell development snapshots
+
+`dms-git` builds a pinned commit from Dux's `master` for x86_64 and
+aarch64. It embeds the matching QML submodule and uses the packaged
+`dux-qt-base` runtime. The stable `dms` package remains available.
+Both packages install the `dms` command and use the same user configuration.
+To switch an existing install, back up your DMS configuration, then run:
+
+```sh
+sudo xbps-remove dms
+sudo xbps-install -S dms-git
+dms restart
+```
+
+To go back to stable, remove `dms-git` and install `dms`. To publish a newer
+snapshot, update the shell commit and the QML gitlink in the template, refresh
+both archive checksums, and advance the version using the shell commit's UTC
+timestamp.

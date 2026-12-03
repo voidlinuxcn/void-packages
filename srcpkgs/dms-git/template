@@ -1,0 +1,58 @@
+# Template file for 'dms-git'
+pkgname=dms-git
+# Dux 2.2 beta snapshot. The last two fields are the commit time in UTC.
+version=2.2.0.20261203.090614
+revision=1
+_commit=617badc1039df9e18c34113a1b83b0e1121243ef
+_qml_commit=9f8b07877a5e105ba6939cb529044c2b81721adf
+build_style=go
+build_wrksrc="core"
+hostmakedepends="make tar"
+go_import_path="github.com/duxlabs-dev/dux-shell/core"
+go_package="${go_import_path}/cmd/dms"
+go_build_tags="distro_binary withshell"
+go_ldflags="-X main.Version=2.2.0-beta+git.${_commit:0:8} -X main.commit=${_commit:0:8}"
+short_desc="Dux Modular Shell for Wayland (development snapshot)"
+maintainer="PickaxeHit <pickaxe_hit@qq.com>"
+license="MIT"
+homepage="https://duxlabs.dev"
+changelog="https://github.com/duxlabs-dev/dux-shell/commits/master/"
+distfiles="https://github.com/duxlabs-dev/dux-shell/archive/${_commit}.tar.gz>dux-shell-${_commit}.tar.gz
+ https://github.com/duxlabs-dev/dux-qml-common/archive/${_qml_commit}.tar.gz>dux-qml-common-${_qml_commit}.tar.gz"
+checksum="a618fb6b6a02cec984ac3492b19c1ca5924c8e0a3201bb804c1ef159e83a5e0f
+ 2d0a4c90b12843813164069dded62f4a6240b35e3d9ea223e638bbd30a2fe636"
+skip_extraction="dux-qml-common-${_qml_commit}.tar.gz"
+
+conflicts="dms"
+provides="dms-${version}_${revision}"
+depends="dux-qt-base>=0.4.75_1 accountsservice matugen dbus elogind mesa-dri"
+
+post_extract() {
+	# Populate the gitlink used by quickshell/DCommon before embedding the UI.
+	mkdir -p "${wrksrc}/dux-qml-common"
+	vsrcextract -C "${wrksrc}/dux-qml-common" "dux-qml-common-${_qml_commit}.tar.gz"
+}
+
+pre_build() {
+	make sync-shell
+}
+
+post_install() {
+	local bin="${DESTDIR}/usr/bin/dms"
+	local assets="${wrksrc}/assets"
+
+	vinstall "${assets}/dms-open.desktop" 644 usr/share/applications
+	vinstall "${assets}/dev.duxlabs.shell.desktop" 644 usr/share/applications
+	vinstall "${assets}/dev.duxlabs.shell.notepad.desktop" 644 usr/share/applications
+	vinstall "${assets}/dev.duxlabs.shell.svg" 644 usr/share/icons/hicolor/scalable/apps
+	if [ -z "$CROSS_BUILD" ]; then
+		"$bin" completion bash > dms.bash
+		"$bin" completion zsh > dms.zsh
+		"$bin" completion fish > dms.fish
+		vcompletion dms.bash bash dms
+		vcompletion dms.zsh zsh dms
+		vcompletion dms.fish fish dms
+	fi
+	vlicense "${wrksrc}/LICENSE"
+	vlicense "${wrksrc}/dux-qml-common/LICENSE" dux-qml-common.LICENSE
+}
