@@ -1,0 +1,289 @@
+diff --git a/src/accelerometer.rs b/src/accelerometer.rs
+index a2666ec..820317b 100644
+--- a/src/accelerometer.rs
++++ b/src/accelerometer.rs
+@@ -1,46 +1,44 @@
+ use anyhow::{Result, anyhow};
+ use dbus::{
+-    Message,
++    blocking::stdintf::org_freedesktop_dbus::PropertiesPropertiesChanged,
+     blocking::{Connection, Proxy, stdintf::org_freedesktop_dbus::Properties},
+     message::MatchRule,
+ };
+ use log::debug;
+-use std::time::Duration;
++use std::{
++    sync::{
++        Arc,
++        atomic::{AtomicBool, Ordering},
++    },
++    time::Duration,
++};
+ 
+ const INTERFACE: &str = "net.hadess.SensorProxy";
+ const PATH: &str = "/net/hadess/SensorProxy";
+ 
++const ORIENTATION: &str = "AccelerometerOrientation";
++
++fn orientation_changed(signal: &PropertiesPropertiesChanged) -> bool {
++    signal.interface_name == INTERFACE
++        && (signal.changed_properties.contains_key(ORIENTATION)
++            || signal
++                .invalidated_properties
++                .iter()
++                .any(|name| name == ORIENTATION))
++}
++
+ /// A structure to query the manage the Accelerometer through `DBus`.
+ pub struct Accelerometer {
+     dbus_connection: Connection,
+     timeout: Duration,
++    orientation_pending: Arc<AtomicBool>,
++    reclaim_pending: Arc<AtomicBool>,
+ }
+ 
+ impl Accelerometer {
+-    /// Create the `DBus` connection to the Accelerometer
+-    fn create_dbus_connection() -> Result<Connection> {
+-        debug!("Connecting to the system bus...");
+-        let Ok(conn) = Connection::new_system() else {
+-            return Err(anyhow!("Couldn't open a connection to the system bus."));
+-        };
+-        debug!("Connected to the system bus.");
+-
+-        debug!("Setting matches for iio-sensor-proxy...");
+-        conn.add_match_no_cb("type='signal',interface='org.freedesktop.DBus.Properties'")?;
+-        conn.add_match_no_cb(format!("type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='{INTERFACE}'").as_str())?;
+-
+-        conn.add_match(
+-            MatchRule::new_signal("org.freedesktop.DBus", "PropertiesChanged"),
+-            |(): (), _: &Connection, _: &Message| true,
+-        )?;
+-        debug!("Finished setting matches for iio-sensor-proxy.");
+-
+-        Ok(conn)
+-    }
+-
+     /// Get the current Accelerometer's orientation
+     pub fn get_orientation(&self) -> Result<String> {
+-        let orientation: String = match self.proxy().get(INTERFACE, "AccelerometerOrientation") {
++        let orientation: String = match self.proxy().get(INTERFACE, ORIENTATION) {
+             Ok(it) => it,
+             Err(_) => return Err(anyhow!("Couldn't get accelerometer orientation.")),
+         };
+@@ -60,10 +58,38 @@ impl Accelerometer {
+ 
+     /// Creates a new instance of Accelerometer.
+     pub fn new(timeout: u64) -> Result<Self> {
+-        let dbus_connection = Self::create_dbus_connection()?;
++        let dbus_connection = Connection::new_system()?;
++        let orientation_pending = Arc::new(AtomicBool::new(true));
++        let reclaim_pending = Arc::new(AtomicBool::new(false));
++        let changed = Arc::clone(&orientation_pending);
++        dbus_connection.add_match(
++            MatchRule::new_signal("org.freedesktop.DBus.Properties", "PropertiesChanged")
++                .with_sender(INTERFACE)
++                .with_path(PATH),
++            move |signal: PropertiesPropertiesChanged, _, _| {
++                if orientation_changed(&signal) {
++                    changed.store(true, Ordering::Relaxed);
++                }
++                true
++            },
++        )?;
++        let reclaim = Arc::clone(&reclaim_pending);
++        dbus_connection.add_match(
++            MatchRule::new_signal("org.freedesktop.DBus", "NameOwnerChanged")
++                .with_sender("org.freedesktop.DBus")
++                .with_path("/org/freedesktop/DBus"),
++            move |(name, _, new_owner): (String, String, String), _, _| {
++                if name == INTERFACE {
++                    reclaim.store(!new_owner.is_empty(), Ordering::Relaxed);
++                }
++                true
++            },
++        )?;
+         let accelerometer = Self {
+             dbus_connection,
+             timeout: Duration::from_millis(timeout),
++            orientation_pending,
++            reclaim_pending,
+         };
+ 
+         if !accelerometer.has_accelerometer() {
+@@ -106,12 +132,53 @@ impl Accelerometer {
+         }
+     }
+ 
+-    /// Returns the `DBus` Connection inside this object
+-    pub fn get_dbus_connection(&self) -> &Connection {
+-        &self.dbus_connection
++    /// Read the current direction on startup, on orientation changes and after a proxy restart.
++    pub fn read_pending_orientation(&self) -> Result<Option<String>> {
++        let reclaim = self.reclaim_pending.swap(false, Ordering::Relaxed);
++        let changed = self.orientation_pending.swap(false, Ordering::Relaxed);
++        if reclaim {
++            self.claim()?;
++        }
++        if reclaim || changed {
++            self.get_orientation().map(Some)
++        } else {
++            Ok(None)
++        }
+     }
+ 
+-    pub fn get_timeout(&self) -> Duration {
+-        self.timeout
++    pub fn wait_for_events(&self) -> Result<()> {
++        // Also observe local IPC changes within one second while the sensor is idle.
++        self.dbus_connection
++            .process(self.timeout.min(Duration::from_secs(1)))?;
++        Ok(())
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use dbus::arg::Variant;
++
++    #[test]
++    fn only_sensor_proxy_orientation_changes_trigger_a_read() {
++        let mut signal = PropertiesPropertiesChanged {
++            interface_name: INTERFACE.to_owned(),
++            changed_properties: Default::default(),
++            invalidated_properties: Vec::new(),
++        };
++        signal
++            .changed_properties
++            .insert("LightLevel".into(), Variant(Box::new(12.0)));
++        assert!(!orientation_changed(&signal));
++        signal
++            .changed_properties
++            .insert(ORIENTATION.into(), Variant(Box::new("normal".to_owned())));
++        assert!(orientation_changed(&signal));
++        signal.interface_name = "org.example.Other".into();
++        assert!(!orientation_changed(&signal));
++        signal.interface_name = INTERFACE.into();
++        signal.changed_properties.clear();
++        signal.invalidated_properties.push(ORIENTATION.into());
++        assert!(orientation_changed(&signal));
+     }
+ }
+diff --git a/src/orientation.rs b/src/orientation.rs
+index 906e99d..9180dcb 100644
+--- a/src/orientation.rs
++++ b/src/orientation.rs
+@@ -3,12 +3,12 @@ use crate::{
+     monitor,
+     state::{State, TransformAction, TransformMapping},
+ };
+-use anyhow::{anyhow, Result};
++use anyhow::{Result, anyhow};
+ use log::{debug, info};
+-use niri_ipc::{socket::Socket, LogicalOutput, Output, OutputAction, Request};
++use niri_ipc::{LogicalOutput, Output, OutputAction, Request, socket::Socket};
+ use std::sync::{
+-    atomic::{AtomicBool, Ordering},
+     Mutex,
++    atomic::{AtomicBool, Ordering},
+ };
+ 
+ /// Update the given monitor's orientation using the accelerometer orientation.
+@@ -29,6 +29,9 @@ fn update_orientation(
+                     }),
+                 ..
+             }) => {
++                if old_orientation == orientation {
++                    return Ok(());
++                }
+                 debug!("Updating screen orientation...");
+                 if let Err(str) = socket.send(Request::Output {
+                     output: monitor.to_owned(),
+@@ -63,33 +66,29 @@ pub fn change_orientation_routine(
+     accelerometer.claim()?;
+ 
+     info!("Listening to accelerometer changes...");
++    let mut orientation = String::new();
++    let mut last_state = None;
+     while !should_stop.load(Ordering::Relaxed) {
+-        let found_signal = accelerometer
+-            .get_dbus_connection()
+-            .process(accelerometer.get_timeout())?;
+-
+-        if found_signal {
+-            debug!("Found accelerometer's signal!");
+-
+-            debug!("Getting orientation...");
+-            let orientation = accelerometer.get_orientation()?;
+-            debug!("Orientation obtained.");
+-
+-            let Ok(state) = state.lock() else {
+-                return Err(anyhow!(
+-                    "Couldn't lock on state because the data is poisonned."
+-                ));
+-            };
++        let pending = accelerometer.read_pending_orientation()?;
++        let changed = pending.as_ref().is_some_and(|new| *new != orientation);
++        if let Some(new) = pending {
++            orientation = new;
++        }
+ 
+-            if !state.lock_rotation {
+-                update_orientation(
+-                    &mut niri_socket,
+-                    &state.monitor, // Should fail
+-                    orientation.as_str(),
+-                    &state.mapping,
+-                )?;
+-            }
++        let state = state
++            .lock()
++            .map_err(|_| anyhow!("Couldn't lock on state because the data is poisoned."))?
++            .clone();
++        if !state.lock_rotation && (changed || last_state.as_ref() != Some(&state)) {
++            update_orientation(
++                &mut niri_socket,
++                &state.monitor,
++                &orientation,
++                &state.mapping,
++            )?;
+         }
++        last_state = Some(state);
++        accelerometer.wait_for_events()?;
+     }
+ 
+     accelerometer.release()
+diff --git a/src/state.rs b/src/state.rs
+index 478990c..d7430a6 100644
+--- a/src/state.rs
++++ b/src/state.rs
+@@ -1,8 +1,8 @@
+ use crate::{app::ListenArgs, monitor};
+-use anyhow::{anyhow, Result};
++use anyhow::{Result, anyhow};
+ use clap::builder::PossibleValue;
+ use log::{info, warn};
+-use niri_ipc::{socket::Socket, Transform};
++use niri_ipc::{Transform, socket::Socket};
+ use serde::{Deserialize, Serialize};
+ use std::fmt::Display;
+ 
+@@ -48,7 +48,7 @@ impl clap::ValueEnum for TransformAction {
+ /// - left-up -> normal
+ /// - bottom-up -> 180
+ /// - right-up -> 270
+-#[derive(Debug, Clone, Serialize, Deserialize)]
++#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+ pub struct TransformMapping {
+     pub normal: TransformAction,
+     pub left_up: TransformAction,
+@@ -104,7 +104,7 @@ impl Display for TransformMapping {
+ }
+ 
+ /// The state of the application. It is expected to mutate throughout the service lifecycle.
+-#[derive(Clone, Debug, Serialize, Deserialize)]
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+ pub struct State {
+     /// Lock the rotation of the screen
+     pub lock_rotation: bool,

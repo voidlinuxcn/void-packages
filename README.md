@@ -29,3 +29,19 @@ Initial packages: Dux and DMS. See upstream/README.md for provenance.
 ### ydotool
 
 Install with `sudo xbps-install -S ydotool`. The package includes the upstream AGPL-3.0-or-later license, source archive and Void build recipe under `/usr/share/ydotool/source`. The runit service is opt-in. To let one user send input, set `YDOTOOL_SOCKET_OWNER` in `/etc/sv/ydotoold/conf` to their numeric UID:GID, then enable `/etc/sv/ydotoold` and set `YDOTOOL_SOCKET=/run/ydotoold/socket` for the client. The socket mode is 0600.
+
+### iio-niri
+
+Install with `sudo xbps-install -S iio-niri`. It uses the system D-Bus
+`net.hadess.SensorProxy` service, provided by iio-sensor-proxy on typical
+systems or zhiyu-sensord on the Zhiyu tablet.
+
+Add this to your Niri configuration, using the internal output name shown by
+`niri msg outputs`:
+
+```kdl
+spawn-at-startup "iio-niri" "listen" "--monitor" "DSI-1"
+```
+
+Use `iio-niri msg toggle-lock-rotation` to toggle rotation lock and
+`iio-niri msg print-state` to check its current state.
