@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+
+if [ -r ./conf ]; then
+	. ./conf
+fi
+
+install -d -m 0755 /run/ydotoold
+set -- --socket-path=/run/ydotoold/socket --socket-perm=0600
+if [ -n "${YDOTOOL_SOCKET_OWNER:-}" ]; then
+	set -- "$@" "--socket-own=$YDOTOOL_SOCKET_OWNER"
+fi
+exec ydotoold "$@"

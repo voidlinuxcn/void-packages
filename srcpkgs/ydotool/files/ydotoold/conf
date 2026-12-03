@@ -1,0 +1,3 @@
+# Optionally set the numeric UID:GID of the one account that may use the daemon.
+# The socket is root-owned by default and always has mode 0600.
+# YDOTOOL_SOCKET_OWNER=1000:1000

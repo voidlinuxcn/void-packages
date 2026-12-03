@@ -1,0 +1,32 @@
+# Template file for 'ydotool'
+pkgname=ydotool
+version=1.0.4
+revision=2
+build_style=cmake
+configure_args="-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+hostmakedepends="pkg-config scdoc"
+short_desc="Simulate keyboard and pointer input using Linux uinput"
+maintainer="Void Linux CN <voidlinuxcn@users.noreply.github.com>"
+license="AGPL-3.0-or-later"
+homepage="https://github.com/ReimuNotMoe/ydotool"
+changelog="https://github.com/ReimuNotMoe/ydotool/releases"
+distfiles="https://github.com/ReimuNotMoe/ydotool/archive/refs/tags/v${version}.tar.gz"
+checksum=ba075a43aa6ead51940e892ecffa4d0b8b40c241e4e2bc4bd9bd26b61fde23bd
+
+pre_configure() {
+	# Supply the version for a release archive and use the Void runit service.
+	vsed -i "s|^execute_process(COMMAND git describe.*|set(RC_GIT_VER 0)\nset(GIT_VERSION \"${version}\")|" CMakeLists.txt
+	vsed -i '/^add_subdirectory(Daemon)$/d' CMakeLists.txt
+}
+
+post_install() {
+	vlicense LICENSE
+	vsv ydotoold
+
+	# Deliver the corresponding source with the signed binary package.
+	local source_dir=usr/share/ydotool/source
+	vinstall "${XBPS_SRCDISTDIR}/${pkgname}-${version}/v${version}.tar.gz" 644 "$source_dir" "${pkgname}-${version}.tar.gz"
+	vinstall "$FILESDIR/../template" 644 "$source_dir"
+	vinstall "$FILESDIR/ydotoold/conf" 644 "$source_dir/files/ydotoold"
+	vinstall "$FILESDIR/ydotoold/run" 755 "$source_dir/files/ydotoold"
+}

@@ -1,6 +1,10 @@
 name: Build XBPS packages
 on:
   workflow_dispatch:
+    inputs:
+      packages:
+        description: "Space-separated overlay packages (empty builds all)"
+        type: string
   push:
     branches: [main]
     paths:
@@ -48,8 +52,17 @@ jobs:
           cd upstream-build
           ./xbps-src binary-bootstrap
       - name: Build recipes
+        env:
+          PACKAGES: ${{ inputs.packages }}
         run: |
-          bash scripts/build.sh
+          read -r -a packages <<< "$PACKAGES"
+          for pkg in "${packages[@]}"; do
+            if [[ ! $pkg =~ ^[a-zA-Z0-9][a-zA-Z0-9+._-]*$ || ! -f srcpkgs/$pkg/template ]]; then
+              echo "Unknown overlay package: $pkg" >&2
+              exit 1
+            fi
+          done
+          bash scripts/build.sh "${packages[@]}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

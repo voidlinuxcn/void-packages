@@ -25,3 +25,7 @@ Recipes live under `srcpkgs/` and use official Void xbps-src. Build workflow cre
 Required repository secrets: XBPS_PRIVATE_KEY and GITLAB_DEPLOY_TOKEN. The latter is restricted to the GitLab package registry. GitLab CI is used only for scheduled mirror cleanup, not for builds or publication.
 
 Initial packages: Dux and DMS. See upstream/README.md for provenance.
+
+### ydotool
+
+Install with `sudo xbps-install -S ydotool`. The package includes the upstream AGPL-3.0-or-later license, source archive and Void build recipe under `/usr/share/ydotool/source`. The runit service is opt-in. To let one user send input, set `YDOTOOL_SOCKET_OWNER` in `/etc/sv/ydotoold/conf` to their numeric UID:GID, then enable `/etc/sv/ydotoold` and set `YDOTOOL_SOCKET=/run/ydotoold/socket` for the client. The socket mode is 0600.
