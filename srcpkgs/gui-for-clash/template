@@ -1,0 +1,38 @@
+# Template file for 'gui-for-clash'
+pkgname=gui-for-clash
+version=1.29.0
+revision=1
+archs="x86_64 aarch64"
+depends="gsettings-desktop-schemas"
+short_desc="Graphical proxy client for the Mihomo core"
+maintainer="PickaxeHit <pickaxe_hit@qq.com>"
+license="GPL-3.0-only"
+homepage="https://gui-for-cores.github.io/"
+changelog="https://github.com/GUI-for-Cores/GUI.for.Clash/releases"
+case "$XBPS_TARGET_MACHINE" in
+	x86_64)
+		_arch=amd64
+		_binary_checksum=9d1d37affc897988fbe25433fe3ecc6221a3a6e6b70c501ac48b8a97da6e4648
+		;;
+	aarch64)
+		_arch=arm64
+		_binary_checksum=3f39b85221e51b165c5a80ea55e856734109088d012b55451a297e68f3fc3980
+		;;
+esac
+_binary="GUI.for.Clash-linux-${_arch}.zip"
+distfiles="https://github.com/GUI-for-Cores/GUI.for.Clash/archive/refs/tags/v${version}.tar.gz>${pkgname}-${version}.tar.gz
+ https://github.com/GUI-for-Cores/GUI.for.Clash/releases/download/v${version}/${_binary}"
+checksum="119e07ba8ea836974a24f5225ee6a1fb46fd3dc829fec61999f49abfcb0f7bc1 ${_binary_checksum}"
+skip_extraction="${_binary}"
+nostrip=yes
+
+post_extract() {
+	vsrcextract --no-strip-components -C "$wrksrc" "$_binary"
+}
+
+do_install() {
+	vbin GUI.for.Clash
+	vinstall "$FILESDIR/gui-for-clash.desktop" 644 usr/share/applications
+	vinstall build/appicon.png 644 usr/share/icons/hicolor/256x256/apps gui-for-clash.png
+	vlicense LICENSE
+}

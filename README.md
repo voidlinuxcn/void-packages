@@ -64,3 +64,16 @@ To go back to stable, remove `dms-git` and install `dms`. To publish a newer
 snapshot, update the shell commit and the QML gitlink in the template, refresh
 both archive checksums, and advance the version using the shell commit's UTC
 timestamp.
+
+### GUI.for.Clash and GUI.for.SingBox
+
+Install `gui-for-clash` or `gui-for-singbox` with XBPS. Both are available for
+x86_64 and aarch64 on glibc. VCN packages the upstream release binaries with
+desktop launchers and Void runtime dependencies. The templates pin the matching
+GPL-licensed source archives and install their license.
+
+The clients manage their proxy cores separately. Use the app's core settings to
+install Mihomo or sing-box, and import a profile before starting it.
+
+- [GUI.for.Clash source and releases](https://github.com/GUI-for-Cores/GUI.for.Clash/releases)
+- [GUI.for.SingBox source and releases](https://github.com/GUI-for-Cores/GUI.for.SingBox/releases)

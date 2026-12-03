@@ -1,0 +1,38 @@
+# Template file for 'gui-for-singbox'
+pkgname=gui-for-singbox
+version=1.29.0
+revision=1
+archs="x86_64 aarch64"
+depends="gsettings-desktop-schemas"
+short_desc="Graphical proxy client for the sing-box core"
+maintainer="PickaxeHit <pickaxe_hit@qq.com>"
+license="GPL-3.0-only"
+homepage="https://gui-for-cores.github.io/"
+changelog="https://github.com/GUI-for-Cores/GUI.for.SingBox/releases"
+case "$XBPS_TARGET_MACHINE" in
+	x86_64)
+		_arch=amd64
+		_binary_checksum=0bbee2b6daeba6a1c3fa5440a65445f2562e06071f012d28040ca8467b804b7f
+		;;
+	aarch64)
+		_arch=arm64
+		_binary_checksum=99087d104856d9464641199a3b2e30183295465eda3dfb44701cdaa20fa857de
+		;;
+esac
+_binary="GUI.for.SingBox-linux-${_arch}.zip"
+distfiles="https://github.com/GUI-for-Cores/GUI.for.SingBox/archive/refs/tags/v${version}.tar.gz>${pkgname}-${version}.tar.gz
+ https://github.com/GUI-for-Cores/GUI.for.SingBox/releases/download/v${version}/${_binary}"
+checksum="3592d571c3d0c8512192ad2fa336a563e7967589ea8a0237971826e3aea800fa ${_binary_checksum}"
+skip_extraction="${_binary}"
+nostrip=yes
+
+post_extract() {
+	vsrcextract --no-strip-components -C "$wrksrc" "$_binary"
+}
+
+do_install() {
+	vbin GUI.for.SingBox
+	vinstall "$FILESDIR/gui-for-singbox.desktop" 644 usr/share/applications
+	vinstall build/appicon.png 644 usr/share/icons/hicolor/256x256/apps gui-for-singbox.png
+	vlicense LICENSE
+}
