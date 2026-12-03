@@ -1,7 +1,7 @@
 # Template file for 'flclash'
 pkgname=flclash
 version=0.9.5
-revision=1
+revision=2
 archs="x86_64 aarch64"
 short_desc="Flutter desktop proxy client with a bundled Mihomo core"
 maintainer="Void Linux CN <voidlinuxcn@users.noreply.github.com>"
@@ -30,6 +30,8 @@ skip_extraction="${pkgname}-${version}-LICENSE"
 do_install() {
 	vmkdir opt
 	cp -a opt/FlClash "${DESTDIR}/opt/"
+	# The desktop runner does not load the bundled Java bridge.
+	rm "${DESTDIR}/opt/FlClash/lib/libdartjni.so"
 	vcopy usr/share/icons usr/share
 	vinstall usr/share/applications/FlClash.desktop 644 usr/share/applications
 	vbin "$FILESDIR/flclash"
