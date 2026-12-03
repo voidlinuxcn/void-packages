@@ -1,0 +1,41 @@
+# Template file for 'flclash'
+pkgname=flclash
+version=0.9.5
+revision=3
+archs="x86_64 aarch64"
+short_desc="Flutter desktop proxy client with a bundled Mihomo core"
+maintainer="Void Linux CN <voidlinuxcn@users.noreply.github.com>"
+license="GPL-3.0-only"
+homepage="https://github.com/chen08209/FlClash"
+changelog="https://github.com/chen08209/FlClash/releases"
+depends="ca-certificates gsettings-desktop-schemas libsecret xdg-utils"
+nostrip=yes
+create_wrksrc=yes
+
+case "$XBPS_TARGET_MACHINE" in
+	x86_64)
+		_debarch=amd64
+		_binary_checksum=360fee8e12d3434d199e773fa3494d064695bbb6b66f3d10bec503017323ffd8
+		;;
+	aarch64)
+		_debarch=arm64
+		_binary_checksum=dbdd83d85d150d44fbed8ce1eb946e9974dcb5d0b84ead3ad4fe61646dc3b30f
+		;;
+esac
+distfiles="https://github.com/chen08209/FlClash/releases/download/v${version}/FlClash-${version}-linux-${_debarch}.deb
+ https://raw.githubusercontent.com/chen08209/FlClash/v${version}/LICENSE>${pkgname}-${version}-LICENSE"
+checksum="${_binary_checksum} 3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+skip_extraction="${pkgname}-${version}-LICENSE"
+
+do_install() {
+	vmkdir opt
+	cp -a opt/FlClash "${DESTDIR}/opt/"
+	# The desktop runner does not load the bundled Java bridge.
+	rm "${DESTDIR}/opt/FlClash/lib/libdartjni.so"
+	vcopy usr/share/icons usr/share
+	vinstall usr/share/applications/FlClash.desktop 644 usr/share/applications
+	vbin "$FILESDIR/flclash"
+	vdoc "$FILESDIR/SOURCES.md"
+	ln -s flclash "${DESTDIR}/usr/bin/FlClash"
+	vlicense "${XBPS_SRCDISTDIR}/${pkgname}-${version}/${pkgname}-${version}-LICENSE" LICENSE
+}

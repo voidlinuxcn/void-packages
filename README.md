@@ -77,3 +77,15 @@ install Mihomo or sing-box, and import a profile before starting it.
 
 - [GUI.for.Clash source and releases](https://github.com/GUI-for-Cores/GUI.for.Clash/releases)
 - [GUI.for.SingBox source and releases](https://github.com/GUI-for-Cores/GUI.for.SingBox/releases)
+
+### FlClash
+
+Install `flclash` with XBPS on glibc x86_64 or aarch64. The package includes
+the upstream proxy core and records the corresponding source commits in
+`/usr/share/doc/flclash/SOURCES.md`.
+
+The launcher selects Flutter's GTK/OpenGL rendering path on Wayland to work
+around a black window seen with fractional scaling on Niri. To start one
+session under XWayland, use `GDK_BACKEND=x11 flclash`. The package does not
+install a runit service. Privileged TUN and Wayland global hotkeys were not
+verified.
