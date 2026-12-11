@@ -26,6 +26,13 @@ Required repository secrets: XBPS_PRIVATE_KEY and GITLAB_DEPLOY_TOKEN. The latte
 
 Initial packages: Dux and DMS. See upstream/README.md for provenance.
 
+### vcn
+
+Install with `sudo xbps-install -S vcn`. Use `vcn search qq` to search both
+XBPS repositories and local-build recipes, or `vcn --help` for command usage.
+The [source catalog](https://github.com/voidlinuxcn/source-packages) maintains
+the helper and the recipes it builds locally.
+
 ### ydotool
 
 Install with `sudo xbps-install -S ydotool`. The package includes the upstream AGPL-3.0-or-later license, source archive and Void build recipe under `/usr/share/ydotool/source`. The runit service is opt-in. To let one user send input, set `YDOTOOL_SOCKET_OWNER` in `/etc/sv/ydotoold/conf` to their numeric UID:GID, then enable `/etc/sv/ydotoold` and set `YDOTOOL_SOCKET=/run/ydotoold/socket` for the client. The socket mode is 0600.

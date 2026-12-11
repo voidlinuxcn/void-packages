@@ -1,0 +1,22 @@
+# Template file for 'vcn'
+pkgname=vcn
+version=0.1.0
+revision=1
+_commit=afa1180e6a6cca7594b94b21411c38a91ce68bc7
+archs="x86_64* aarch64*"
+wrksrc="source-packages-${_commit}"
+build_style=go
+go_import_path=github.com/voidlinuxcn/source-packages
+go_ldflags="-X main.version=${version}"
+export CGO_ENABLED=0
+depends="xbps bash git sudo"
+short_desc="Void Linux CN helper for XBPS packages and local recipes"
+maintainer="Void Linux CN <voidlinuxcn@users.noreply.github.com>"
+license="custom:No-License-Specified"
+homepage="https://github.com/voidlinuxcn/source-packages"
+distfiles="https://codeload.github.com/voidlinuxcn/source-packages/tar.gz/${_commit}>${pkgname}-${version}.tar.gz"
+checksum=1bd07b557a27617ba55a2ea386835ab96b9339b6981cdccb3c086515b6660bb9
+
+post_install() {
+	mv "${DESTDIR}/usr/bin/source-packages" "${DESTDIR}/usr/bin/vcn"
+}
