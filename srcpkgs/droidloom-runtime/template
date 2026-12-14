@@ -1,0 +1,83 @@
+# Template file for 'droidloom-runtime'
+pkgname=droidloom-runtime
+version=0.1.0.66
+revision=1
+_upstream_ver=0.1.0
+_upstream_rel=66
+archs="x86_64 aarch64"
+build_style=cargo
+hostmakedepends="pkg-config clang19-devel"
+makedepends="pipewire-devel libdrm-devel MesaLib-devel wayland-devel
+ libxkbcommon-devel vulkan-loader-devel clang19-devel"
+depends="droidloom-image>=${version}_${revision} mesa libdrm wayland libxkbcommon
+ pipewire polkit util-linux e2fsprogs iproute2 nftables iptables android-tools
+ vulkan-loader tar zstd elogind"
+short_desc="Android applications in native Wayland windows (host runtime)"
+maintainer="Void Linux CN <voidlinuxcn@users.noreply.github.com>"
+license="GPL-3.0-or-later"
+homepage="https://github.com/denialwm/droidloom"
+changelog="https://github.com/denialwm/droidloom/releases"
+distfiles="https://github.com/denialwm/droidloom/archive/refs/tags/v${_upstream_ver}-${_upstream_rel}.tar.gz"
+checksum=e3bd92dad4d9965fec7d5b003fd1d106316e89df45933467635aa4f2e7dab6f7
+
+_host_crates="
+ droidloom-supervisor
+ droidloom-package-support
+ droidloom-doctor
+ droidloom-wayland
+ droidloom-audio
+ droidloom-devices
+ droidloom-applications
+ droidloom-gpu-server
+"
+
+do_build() {
+	local args=""
+	for crate in ${_host_crates}; do
+		args="${args} -p ${crate}"
+	done
+	cargo build --release --locked --target "${RUST_TARGET}" ${args}
+}
+
+do_install() {
+	local target_dir="target/${RUST_TARGET}/release"
+
+	for bin in \
+		droidloomd \
+		droidloomctl \
+		droidloom-supervisor \
+		droidloom-doctor \
+		droidloom-wayland \
+		droidloom-audio \
+		droidloom-devices \
+		droidloom-applications \
+		droidloom-gpu-server; do
+		vbin "${target_dir}/${bin}"
+	done
+
+	vinstall "${target_dir}/droidloom-package-helper" 755 usr/lib/droidloom
+	vinstall "${FILESDIR}/droidloom-session" 755 usr/lib/droidloom
+
+	# runit system service for droidloomd
+	vsv droidloomd
+
+	# udev rule, polkit action, desktop integration (matches upstream layout)
+	vinstall packaging/arch/70-droidloom.rules 644 usr/lib/udev/rules.d
+	vinstall packaging/arch/org.droidloom.setup.policy 644 usr/share/polkit-1/actions
+	vinstall packaging/arch/droidloom-install-apk.desktop 644 usr/share/applications
+	vinstall packaging/arch/droidloom.directory 644 usr/share/desktop-directories
+	vinstall packaging/arch/droidloom.menu 644 etc/xdg/menus/applications-merged
+
+	# Package metadata consumed by droidloom-package-helper
+	vmkdir usr/share/droidloom
+	cat > "${DESTDIR}/usr/share/droidloom/package.json" <<EOF
+{
+  "version": "${_upstream_ver}",
+  "release": ${_upstream_rel}
+}
+EOF
+
+	vlicense LICENSE
+	vlicense LICENSES/GPL-3.0-or-later.txt
+	vdoc THIRD_PARTY.md
+}

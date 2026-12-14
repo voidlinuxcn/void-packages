@@ -1,0 +1,43 @@
+# Template file for 'droidloom-base'
+pkgname=droidloom-base
+version=0.1.0.65
+revision=1
+archs="x86_64 aarch64"
+hostmakedepends="tar zstd"
+nostrip=yes
+noverifyrdeps=yes
+create_wrksrc=yes
+short_desc="Droidloom Android 17 base system partitions"
+maintainer="Void Linux CN <voidlinuxcn@users.noreply.github.com>"
+license="Apache-2.0, MIT, GPL-3.0-or-later"
+homepage="https://github.com/denialwm/droidloom"
+changelog="https://github.com/denialwm/droidloom/releases"
+
+case "$XBPS_TARGET_MACHINE" in
+	x86_64)
+		_base_file="droidloom-base-0.1.0-65-x86_64.pkg.tar.zst"
+		_base_checksum=13704ff26555a9daa4243bcbb6c53e55b6059d8e82b7a7d6b34a4b6e2d4f666e
+		;;
+	aarch64)
+		_base_file="droidloom-base-0.1.0-49-aarch64.pkg.tar.zst"
+		_base_checksum=40712a6eb1bcc451c8c4bdd2ca5b2951f845d041c4746a4bb2a07b3259b49473
+		;;
+	*)
+		broken="Unsupported architecture: $XBPS_TARGET_MACHINE"
+		;;
+esac
+
+distfiles="https://github.com/denialwm/droidloom/releases/download/packages/${_base_file}"
+checksum="${_base_checksum}"
+skip_extraction="${_base_file}"
+
+do_extract() {
+	tar --zstd -xf "${XBPS_SRCDISTDIR}/${pkgname}-${version}/${_base_file}" \
+		-C "${wrksrc}" --exclude='.PKGINFO' --exclude='.BUILDINFO' --exclude='.MTREE'
+}
+
+do_install() {
+	if [ -d "${wrksrc}/usr" ]; then
+		vcopy "${wrksrc}/usr" /
+	fi
+}

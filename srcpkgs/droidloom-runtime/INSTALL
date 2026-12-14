@@ -1,0 +1,16 @@
+case "$ACTION" in
+pre)
+	if [ "$UPDATE" = "yes" ] && [ -x /usr/lib/droidloom/droidloom-package-helper ]; then
+		/usr/lib/droidloom/droidloom-package-helper before-upgrade || true
+	fi
+	;;
+post)
+	if [ -x /usr/lib/droidloom/droidloom-package-helper ]; then
+		/usr/lib/droidloom/droidloom-package-helper after-install || true
+	fi
+	if [ "$UPDATE" != "yes" ]; then
+		echo "Enable the system daemon before first use:"
+		echo "  sudo ln -s /etc/sv/droidloomd /var/service/"
+	fi
+	;;
+esac

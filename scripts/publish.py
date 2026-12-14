@@ -194,7 +194,11 @@ def main():
                         raise ValueError(f"Existing asset checksum mismatch: {name}")
 
         for arch in ARCHES:
-            files = sorted((incoming / f"xbps-{arch}").rglob("*.xbps"))
+            artifact_dirs = [
+                d for d in sorted(incoming.glob(f"xbps-{arch}*"))
+                if d.is_dir() and (d.name == f"xbps-{arch}" or d.name.startswith(f"xbps-{arch}-"))
+            ]
+            files = sorted(p for d in artifact_dirs for p in d.rglob("*.xbps"))
             if not files:
                 raise ValueError(f"Missing artifact for {arch}")
             for p in files:

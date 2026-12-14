@@ -1,0 +1,175 @@
+#!/bin/sh
+# Non-systemd session orchestrator for Droidloom (Void Linux / runit).
+set -eu
+
+if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
+	echo "droidloom-session: XDG_RUNTIME_DIR is not set" >&2
+	exit 1
+fi
+
+RT="${XDG_RUNTIME_DIR}/droidloom"
+PID_DIR="${RT}/pids"
+LOG_DIR="${RT}/logs"
+
+mkdir -p "${RT}" "${PID_DIR}" "${LOG_DIR}"
+chmod 0700 "${RT}"
+
+load_env() {
+	if [ -f /etc/droidloom/runtime.env ]; then
+		set -a
+		# shellcheck disable=SC1091
+		. /etc/droidloom/runtime.env
+		set +a
+	fi
+	if [ -f "${RT}/session.env" ]; then
+		set -a
+		# shellcheck disable=SC1091
+		. "${RT}/session.env"
+		set +a
+	fi
+	export DROIDLOOM_MODE="${DROIDLOOM_MODE:-desktop}"
+}
+
+pid_alive() {
+	pidfile="$1"
+	[ -f "${pidfile}" ] || return 1
+	pid="$(cat "${pidfile}" 2>/dev/null || true)"
+	[ -n "${pid}" ] && kill -0 "${pid}" 2>/dev/null
+}
+
+stop_proc() {
+	name="$1"
+	pidfile="${PID_DIR}/${name}.pid"
+	if pid_alive "${pidfile}"; then
+		pid="$(cat "${pidfile}")"
+		kill -TERM "${pid}" 2>/dev/null || true
+		i=0
+		while [ "${i}" -lt 50 ] && kill -0 "${pid}" 2>/dev/null; do
+			sleep 0.1
+			i=$((i + 1))
+		done
+		if kill -0 "${pid}" 2>/dev/null; then
+			kill -KILL "${pid}" 2>/dev/null || true
+		fi
+	fi
+	rm -f "${pidfile}"
+}
+
+start_proc() {
+	name="$1"
+	shift
+	pidfile="${PID_DIR}/${name}.pid"
+	if pid_alive "${pidfile}"; then
+		return 0
+	fi
+	nohup "$@" >>"${LOG_DIR}/${name}.log" 2>&1 </dev/null &
+	echo "$!" > "${pidfile}"
+}
+
+wait_socket() {
+	sock="$1"
+	timeout_tenths="${2:-150}"
+	i=0
+	while [ "${i}" -lt "${timeout_tenths}" ]; do
+		[ -S "${sock}" ] && return 0
+		sleep 0.1
+		i=$((i + 1))
+	done
+	return 1
+}
+
+do_is_active() {
+	pid_alive "${PID_DIR}/wayland.pid"
+}
+
+do_stop() {
+	stop_proc recovery
+	stop_proc applications
+	/usr/bin/droidloomctl stop --cell >/dev/null 2>&1 || true
+	stop_proc wayland
+	stop_proc gpu-server
+	stop_proc devices
+	stop_proc audio
+	rm -f "${RT}/audio.sock" "${RT}/volume.sock" \
+	      "${RT}/haptics.sock" "${RT}/camera.sock" \
+	      "${RT}/fingerprint.sock" "${RT}/credential.sock" \
+	      "${RT}/location.sock" "${RT}/brightness.sock" \
+	      "${RT}/gpu.sock" "${RT}/native-bridge.sock"
+}
+
+do_start() {
+	if [ -z "${WAYLAND_DISPLAY:-}" ]; then
+		echo "droidloom-session: WAYLAND_DISPLAY is not set" >&2
+		exit 1
+	fi
+	if [ ! -S /run/droidloom/control.sock ]; then
+		echo "droidloom-session: /run/droidloom/control.sock not found; enable droidloomd first (sudo ln -s /etc/sv/droidloomd /var/service/)" >&2
+		exit 1
+	fi
+
+	load_env
+
+	if [ -f "${HOME}/.config/droidloom/audio.env" ]; then
+		set -a
+		# shellcheck disable=SC1091
+		. "${HOME}/.config/droidloom/audio.env"
+		set +a
+	fi
+
+	start_proc audio /usr/bin/droidloom-audio \
+		--socket "${RT}/audio.sock" \
+		--volume-socket "${RT}/volume.sock"
+
+	start_proc devices /usr/bin/droidloom-devices \
+		--haptics-socket "${RT}/haptics.sock" \
+		--camera-socket "${RT}/camera.sock" \
+		--fingerprint-socket "${RT}/fingerprint.sock" \
+		--credential-socket "${RT}/credential.sock" \
+		--location-socket "${RT}/location.sock" \
+		--brightness-socket "${RT}/brightness.sock"
+
+	if [ -n "${DROIDLOOM_GPU:-}" ]; then
+		/usr/bin/droidloom-gpu-server --prepare-devices >/dev/null 2>&1 || true
+		start_proc gpu-server /usr/bin/droidloom-gpu-server \
+			--socket "${RT}/gpu.sock"
+		wait_socket "${RT}/gpu.sock" 50 || true
+	fi
+
+	wait_socket "${RT}/audio.sock" 50 || true
+	wait_socket "${RT}/haptics.sock" 50 || true
+
+	start_proc wayland /usr/bin/droidloom-wayland
+	if ! wait_socket "${RT}/native-bridge.sock" 150; then
+		echo "droidloom-session: droidloom-wayland did not create ${RT}/native-bridge.sock; see ${LOG_DIR}/wayland.log" >&2
+		do_stop
+		exit 1
+	fi
+
+	if ! /usr/bin/droidloomctl start --cell; then
+		do_stop
+		exit 1
+	fi
+
+	start_proc applications /usr/bin/droidloom-applications
+	start_proc recovery /usr/bin/droidloomctl supervise --cell
+}
+
+case "${1:-}" in
+	start)
+		do_start
+		;;
+	stop)
+		do_stop
+		;;
+	restart)
+		do_stop
+		do_start
+		;;
+	is-active)
+		do_is_active
+		;;
+	*)
+		echo "Usage: $0 {start|stop|restart|is-active}" >&2
+		exit 2
+		;;
+esac

@@ -1,0 +1,225 @@
+diff --git a/runtime/droidloom-doctor/src/lib.rs b/runtime/droidloom-doctor/src/lib.rs
+index 9246e35..e924d2f 100644
+--- a/runtime/droidloom-doctor/src/lib.rs
++++ b/runtime/droidloom-doctor/src/lib.rs
+@@ -495,6 +495,7 @@ fn check_binderfs(view: &HostView, kernel: &KernelConfig) -> Check {
+ /// `cgroup.subtree_control` says what the service will get.
+ const CELL_CGROUP: &str = "/sys/fs/cgroup/system.slice/droidloomd.service";
+ const CELL_PARENT_CGROUP: &str = "/sys/fs/cgroup/system.slice";
++const NON_SYSTEMD_CELL_CGROUP: &str = "/sys/fs/cgroup/droidloom";
+ /// Controllers whose files the runtime reads in the cell's cgroup: memory and
+ /// pids for the cell statistics. Android's cpuset and blkio profiles come
+ /// from cgroup v1 mounts inside the cell, which droidloomd reports when it
+@@ -506,6 +507,7 @@ fn check_cgroups(view: &HostView) -> Vec<Check> {
+     let cell = [
+         format!("{CELL_CGROUP}/cgroup.controllers"),
+         format!("{CELL_PARENT_CGROUP}/cgroup.subtree_control"),
++        format!("{NON_SYSTEMD_CELL_CGROUP}/cgroup.controllers"),
+     ]
+     .into_iter()
+     .find_map(|path| Some((view.read(&path)?.trim().to_owned(), path)));
+diff --git a/runtime/droidloom-package-support/src/main.rs b/runtime/droidloom-package-support/src/main.rs
+index 93fd4f8..3dfd36a 100644
+--- a/runtime/droidloom-package-support/src/main.rs
++++ b/runtime/droidloom-package-support/src/main.rs
+@@ -268,9 +268,15 @@ fn is_current(spec: &Value, wanted: &Graphics) -> bool {
+         && spec["render_node"] == json!(wanted.render_node)
+         && spec["graphics_backend"] == json!(wanted.backend)
+ }
++fn has_systemd() -> bool {
++    Path::new("/run/systemd/system").exists()
++}
+ /// The first start makes Droidloom start with the session from then on: the
+ /// link Settings' Android switch sets. Done once, so turning it off lasts.
+ fn start_at_login(home: &Path) -> Result<()> {
++    if !has_systemd() {
++        return Ok(());
++    }
+     let folder = |variable: &str, default: &str| {
+         std::env::var_os(variable).map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home.join(default))
+     };
+@@ -458,7 +464,9 @@ fn setup(
+     );
+     atomic_write(Path::new(SPEC), &serde_json::to_vec_pretty(&spec)?, 0o644)?;
+     atomic_write(Path::new(ENVIRONMENT), environment(&graphics).as_bytes(), 0o644)?;
+-    atomic_write(Path::new(RULE), rule.as_bytes(), 0o644)?;
++    if has_systemd() || Path::new(RULE).parent().is_some_and(Path::is_dir) {
++        atomic_write(Path::new(RULE), rule.as_bytes(), 0o644)?;
++    }
+     atomic_write(Path::new(STATE), &serde_json::to_vec_pretty(&state)?, 0o644)?;
+     println!("Droidloom is configured for {}.", account.name);
+     println!("Droidloom graphics (GPU choice {choice}): {graphics}.");
+@@ -509,7 +517,19 @@ fn user_command(uid: u32, executable: &str) -> Result<Command> {
+     Ok(command)
+ }
+ fn stop_runtime(spec: Option<&Value>) -> Result<()> {
+-    if !Path::new("/run/systemd/system").exists() {
++    if !has_systemd() {
++        if let Some(uid) = spec
++            .and_then(|s| s["host_uid"].as_u64())
++            .and_then(|v| u32::try_from(v).ok())
++        {
++            let session_helper = "/usr/lib/droidloom/droidloom-session";
++            if Path::new(session_helper).is_file() {
++                let _ = user_command(uid, session_helper)?.arg("stop").status();
++            }
++        }
++        if Path::new("/var/service/droidloomd").exists() {
++            let _ = Command::new("sv").args(["down", "droidloomd"]).status();
++        }
+         return Ok(());
+     }
+     if let Some(uid) = spec
+diff --git a/runtime/droidloom-supervisor/src/bin/droidloomctl.rs b/runtime/droidloom-supervisor/src/bin/droidloomctl.rs
+index ef4dc22..a2b1d26 100644
+--- a/runtime/droidloom-supervisor/src/bin/droidloomctl.rs
++++ b/runtime/droidloom-supervisor/src/bin/droidloomctl.rs
+@@ -658,6 +658,21 @@ fn failure_lines(since: u64) -> String {
+     format!(":\n  {}\nMore in", lines.join("\n  "))
+ }
+ 
++/// Whether systemd is PID 1 on this host.
++fn has_systemd() -> bool {
++    std::path::Path::new("/run/systemd/system").exists()
++}
++
++/// Session helper used on non-systemd hosts (e.g. Void Linux / runit).
++fn session_helper() -> PathBuf {
++    env::var_os("DROIDLOOM_SESSION_HELPER")
++        .filter(|value| !value.is_empty())
++        .map_or_else(
++            || PathBuf::from("/usr/lib/droidloom/droidloom-session"),
++            PathBuf::from,
++        )
++}
++
+ /// Starts, stops or restarts the session's Droidloom; what to tell the user.
+ fn session_lifecycle(
+     operation: &str,
+@@ -665,6 +680,7 @@ fn session_lifecycle(
+     requested_mode: Option<SessionMode>,
+     no_wait: bool,
+ ) -> Result<&'static str, Box<dyn std::error::Error>> {
++    let use_systemd = has_systemd();
+     if operation != "stop" && PathBuf::from("/usr/share/droidloom/package.json").is_file() {
+         let status =
+             droidloom_cpu_placement::command("/usr/lib/droidloom/droidloom-package-helper")
+@@ -673,11 +689,13 @@ fn session_lifecycle(
+         if !status.success() {
+             return Err("Droidloom setup did not complete; the runtime was not started".into());
+         }
+-        let status = droidloom_cpu_placement::command("systemctl")
+-            .args(["--user", "daemon-reload"])
+-            .status()?;
+-        if !status.success() {
+-            return Err("could not reload the installed Droidloom user service".into());
++        if use_systemd {
++            let status = droidloom_cpu_placement::command("systemctl")
++                .args(["--user", "daemon-reload"])
++                .status()?;
++            if !status.success() {
++                return Err("could not reload the installed Droidloom user service".into());
++            }
+         }
+     }
+     if operation != "stop" {
+@@ -721,13 +739,20 @@ fn session_lifecycle(
+         };
+         let mode = requested_mode.unwrap_or(previous);
+         // A start with a different mode must actually change the running service.
+-        if operation == "start"
+-            && mode != previous
+-            && droidloom_cpu_placement::command("systemctl")
++        let is_active = if use_systemd {
++            droidloom_cpu_placement::command("systemctl")
+                 .args(["--user", "is-active", "--quiet", "droidloom.service"])
+                 .status()?
+                 .success()
+-        {
++        } else {
++            let helper = session_helper();
++            helper.is_file()
++                && droidloom_cpu_placement::command(&helper)
++                    .arg("is-active")
++                    .status()
++                    .is_ok_and(|s| s.success())
++        };
++        if operation == "start" && mode != previous && is_active {
+             operation = "restart";
+         }
+         let temporary = directory.join(format!(".session-{}.env", std::process::id()));
+@@ -741,7 +766,7 @@ fn session_lifecycle(
+         fs::rename(&temporary, path)?;
+     }
+     // Import the caller's live session without requiring a logout after install.
+-    if operation != "stop" {
++    if use_systemd && operation != "stop" {
+         let variables: Vec<_> = ["WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP"]
+             .into_iter()
+             .filter(|name| env::var_os(name).is_some())
+@@ -756,7 +781,7 @@ fn session_lifecycle(
+             }
+         }
+     }
+-    if operation != "stop" {
++    if use_systemd && operation != "stop" {
+         // A start asked for by the user is a fresh try: a failed unit, or one
+         // whose earlier failures hit systemd's start limit, would refuse it.
+         let _ = droidloom_cpu_placement::command("systemctl")
+@@ -771,9 +796,23 @@ fn session_lifecycle(
+     let since = std::time::SystemTime::now()
+         .duration_since(std::time::UNIX_EPOCH)
+         .map_or(0, |time| time.as_secs());
+-    let mut child = droidloom_cpu_placement::command("systemctl")
+-        .args(["--user", operation, "droidloom.service"])
+-        .spawn()?;
++    let mut child = if use_systemd {
++        droidloom_cpu_placement::command("systemctl")
++            .args(["--user", operation, "droidloom.service"])
++            .spawn()?
++    } else {
++        let helper = session_helper();
++        if !helper.is_file() {
++            return Err(format!(
++                "systemd is not running and session helper {} was not found",
++                helper.display()
++            )
++            .into());
++        }
++        droidloom_cpu_placement::command(&helper)
++            .arg(operation)
++            .spawn()?
++    };
+     let started = Instant::now();
+     let mut next_update = Duration::from_secs(10);
+     let status = loop {
+@@ -783,7 +822,10 @@ fn session_lifecycle(
+         if started.elapsed() >= Duration::from_secs(160) {
+             let _ = child.kill();
+             let _ = child.wait();
+-            return Err(format!("Droidloom services did not {operation} within 160 seconds. The systemd job may still be running. Check the logs with:\n  journalctl --user -b -u droidloom.service -n 100 --no-pager\n  journalctl -b -u droidloomd.service -n 200 --no-pager").into());
++            if use_systemd {
++                return Err(format!("Droidloom services did not {operation} within 160 seconds. The systemd job may still be running. Check the logs with:\n  journalctl --user -b -u droidloom.service -n 100 --no-pager\n  journalctl -b -u droidloomd.service -n 200 --no-pager").into());
++            }
++            return Err(format!("Droidloom services did not {operation} within 160 seconds. Check $XDG_RUNTIME_DIR/droidloom/logs/ and `sv status droidloomd`.").into());
+         }
+         if started.elapsed() >= next_update {
+             if !json {
+@@ -798,9 +840,15 @@ fn session_lifecycle(
+         thread::sleep(Duration::from_millis(100));
+     };
+     if !status.success() {
++        if use_systemd {
++            return Err(format!(
++                "{operation} failed{} journalctl --user -u droidloom.service",
++                failure_lines(since)
++            )
++            .into());
++        }
+         return Err(format!(
+-            "{operation} failed{} journalctl --user -u droidloom.service",
+-            failure_lines(since)
++            "{operation} failed; check $XDG_RUNTIME_DIR/droidloom/logs/ and `sv status droidloomd`"
+         )
+         .into());
+     }

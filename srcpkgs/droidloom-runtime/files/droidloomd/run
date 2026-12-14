@@ -1,0 +1,23 @@
+#!/bin/sh
+exec 2>&1
+
+mkdir -p /run/droidloom
+chmod 0755 /run/droidloom
+
+# Isolate droidloomd in a dedicated cgroup v2 subgroup with memory and pids
+# controllers enabled so Android's netd can attach BPF programs cleanly.
+if [ -f /sys/fs/cgroup/cgroup.controllers ]; then
+	if [ -w /sys/fs/cgroup/cgroup.subtree_control ]; then
+		echo "+memory +pids" > /sys/fs/cgroup/cgroup.subtree_control 2>/dev/null || true
+	fi
+	mkdir -p /sys/fs/cgroup/droidloom 2>/dev/null || true
+	if [ -w /sys/fs/cgroup/droidloom/cgroup.procs ]; then
+		echo "$$" > /sys/fs/cgroup/droidloom/cgroup.procs 2>/dev/null || true
+	fi
+fi
+
+if [ -x /usr/lib/droidloom/droidloom-package-helper ]; then
+	/usr/lib/droidloom/droidloom-package-helper before-start || true
+fi
+
+exec /usr/bin/droidloomd

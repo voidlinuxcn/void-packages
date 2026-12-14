@@ -1,0 +1,7 @@
+case "$ACTION" in
+pre)
+	if [ -x /usr/lib/droidloom/droidloom-package-helper ]; then
+		/usr/lib/droidloom/droidloom-package-helper before-remove || true
+	fi
+	;;
+esac

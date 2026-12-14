@@ -1,0 +1,46 @@
+# Template file for 'droidloom-image'
+pkgname=droidloom-image
+version=0.1.0.66
+revision=1
+_upstream_ver=0.1.0
+_upstream_rel=66
+archs="x86_64 aarch64"
+hostmakedepends="tar zstd"
+depends="droidloom-base>=0.1.0.49_1"
+nostrip=yes
+noverifyrdeps=yes
+create_wrksrc=yes
+short_desc="Droidloom Android runtime overlay components and Mesa drivers"
+maintainer="Void Linux CN <voidlinuxcn@users.noreply.github.com>"
+license="GPL-3.0-or-later, Apache-2.0, MIT"
+homepage="https://github.com/denialwm/droidloom"
+changelog="https://github.com/denialwm/droidloom/releases"
+
+case "$XBPS_TARGET_MACHINE" in
+	x86_64)
+		_pkg_file="droidloom-image-${_upstream_ver}-${_upstream_rel}-x86_64.pkg.tar.zst"
+		_pkg_checksum=c6e266abf067880363951a2ed36aed8de73e1a8b37d8ff036a3f9e7672449bb8
+		;;
+	aarch64)
+		_pkg_file="droidloom-image-${_upstream_ver}-${_upstream_rel}-aarch64.pkg.tar.zst"
+		_pkg_checksum=96b6413450cfedc217d25b432812e83068853554ec9379d7823b8966405a3edd
+		;;
+	*)
+		broken="Unsupported architecture: $XBPS_TARGET_MACHINE"
+		;;
+esac
+
+distfiles="https://github.com/denialwm/droidloom/releases/download/packages/${_pkg_file}"
+checksum="${_pkg_checksum}"
+skip_extraction="${_pkg_file}"
+
+do_extract() {
+	tar --zstd -xf "${XBPS_SRCDISTDIR}/${pkgname}-${version}/${_pkg_file}" \
+		-C "${wrksrc}" --exclude='.PKGINFO' --exclude='.BUILDINFO' --exclude='.MTREE'
+}
+
+do_install() {
+	if [ -d "${wrksrc}/usr" ]; then
+		vcopy "${wrksrc}/usr" /
+	fi
+}
