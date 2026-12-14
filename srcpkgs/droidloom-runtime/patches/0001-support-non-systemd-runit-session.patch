@@ -19,7 +19,7 @@ index 9246e35..e924d2f 100644
      .into_iter()
      .find_map(|path| Some((view.read(&path)?.trim().to_owned(), path)));
 diff --git a/runtime/droidloom-package-support/src/main.rs b/runtime/droidloom-package-support/src/main.rs
-index 93fd4f8..3dfd36a 100644
+index 93fd4f8..bc3384b 100644
 --- a/runtime/droidloom-package-support/src/main.rs
 +++ b/runtime/droidloom-package-support/src/main.rs
 @@ -268,9 +268,15 @@ fn is_current(spec: &Value, wanted: &Graphics) -> bool {
@@ -43,7 +43,7 @@ index 93fd4f8..3dfd36a 100644
      atomic_write(Path::new(SPEC), &serde_json::to_vec_pretty(&spec)?, 0o644)?;
      atomic_write(Path::new(ENVIRONMENT), environment(&graphics).as_bytes(), 0o644)?;
 -    atomic_write(Path::new(RULE), rule.as_bytes(), 0o644)?;
-+    if has_systemd() || Path::new(RULE).parent().is_some_and(Path::is_dir) {
++    if has_systemd() {
 +        atomic_write(Path::new(RULE), rule.as_bytes(), 0o644)?;
 +    }
      atomic_write(Path::new(STATE), &serde_json::to_vec_pretty(&state)?, 0o644)?;

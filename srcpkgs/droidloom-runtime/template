@@ -1,15 +1,15 @@
 # Template file for 'droidloom-runtime'
 pkgname=droidloom-runtime
 version=0.1.0.66
-revision=1
+revision=2
 _upstream_ver=0.1.0
 _upstream_rel=66
 archs="x86_64 aarch64"
 build_style=cargo
-hostmakedepends="pkg-config clang19-devel glslang"
+hostmakedepends="pkg-config clang19-devel glslang python3"
 makedepends="pipewire-devel libdrm-devel MesaLib-devel wayland-devel
  libxkbcommon-devel vulkan-loader-devel clang19-devel"
-depends="droidloom-image>=${version}_${revision} mesa libdrm wayland libxkbcommon
+depends="droidloom-image>=${version}_1 mesa libdrm wayland libxkbcommon
  pipewire polkit util-linux e2fsprogs iproute2 nftables iptables android-tools
  vulkan-loader tar zstd elogind"
 short_desc="Android applications in native Wayland windows (host runtime)"
@@ -68,14 +68,37 @@ do_install() {
 	vinstall packaging/arch/droidloom.directory 644 usr/share/desktop-directories
 	vinstall packaging/arch/droidloom.menu 644 etc/xdg/menus/applications-merged
 
-	# Package metadata consumed by droidloom-package-helper
+	# Package metadata and portable cell template consumed by droidloom-package-helper
 	vmkdir usr/share/droidloom
 	cat > "${DESTDIR}/usr/share/droidloom/package.json" <<EOF
 {
   "version": "${_upstream_ver}",
-  "release": ${_upstream_rel}
+  "release": ${_upstream_rel},
+  "architecture": "${XBPS_TARGET_MACHINE}"
 }
 EOF
+
+	local _cell_spec
+	case "${XBPS_TARGET_MACHINE}" in
+		x86_64*) _cell_spec="packaging/cell-spec-x86_64-u1000.json" ;;
+		aarch64*) _cell_spec="packaging/cell-spec-arm64.json" ;;
+		*) msg_error "Unsupported target architecture: ${XBPS_TARGET_MACHINE}\n" ;;
+	esac
+	python3 - "${_cell_spec}" "${DESTDIR}/usr/share/droidloom/cell-template.json" <<'PYEOF'
+import json, sys
+src, dst = sys.argv[1], sys.argv[2]
+with open(src, "r", encoding="utf-8") as f:
+    spec = json.load(f)
+spec["image_dir"] = "/usr/lib/droidloom/images"
+spec["vendor_image"] = "/usr/lib/droidloom/images/images/vendor.raw.img"
+for key in ("host_uid", "render_node", "data_dir", "runtime_dir", "denial_socket"):
+    spec.pop(key, None)
+spec["shared_storage_directories"] = []
+with open(dst, "w", encoding="utf-8") as f:
+    json.dump(spec, f, indent=2)
+    f.write("\n")
+PYEOF
+	chmod 644 "${DESTDIR}/usr/share/droidloom/cell-template.json"
 
 	vlicense LICENSE
 	vlicense LICENSES/GPL-3.0-or-later.txt
