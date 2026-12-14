@@ -6,7 +6,7 @@ _upstream_ver=0.1.0
 _upstream_rel=66
 archs="x86_64 aarch64"
 build_style=cargo
-hostmakedepends="pkg-config clang19-devel"
+hostmakedepends="pkg-config clang19-devel glslang"
 makedepends="pipewire-devel libdrm-devel MesaLib-devel wayland-devel
  libxkbcommon-devel vulkan-loader-devel clang19-devel"
 depends="droidloom-image>=${version}_${revision} mesa libdrm wayland libxkbcommon

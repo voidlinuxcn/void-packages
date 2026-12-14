@@ -97,6 +97,7 @@ jobs:
           PY
 
   build:
+    name: Build (${{ matrix.arch }} / ${{ matrix.shard }})
     needs: plan
     if: needs.plan.outputs.has_jobs == 'true'
     strategy:
