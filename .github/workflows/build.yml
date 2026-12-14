@@ -5,6 +5,10 @@ on:
       packages:
         description: "Space-separated overlay packages (empty builds all)"
         type: string
+      max_shards:
+        description: "Max parallel shards per arch (1-128, default 16)"
+        type: string
+        default: "16"
   push:
     branches: [main]
     paths:
@@ -14,15 +18,90 @@ on:
 permissions:
   contents: read
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      has_jobs: ${{ steps.plan.outputs.has_jobs }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_PACKAGES: ${{ inputs.packages }}
+          MAX_SHARDS: ${{ inputs.max_shards }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          from pathlib import Path
+
+          build_sh = Path("scripts/build.sh").read_text()
+          m = re.search(r"packages=\(([^)]+)\)", build_sh)
+          if not m:
+              raise SystemExit("Could not parse packages=() in scripts/build.sh")
+          all_pkgs = m.group(1).split()
+          all_set = set(all_pkgs)
+
+          def valid_pkg(p):
+              return bool(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9+._-]*", p)) and Path(f"srcpkgs/{p}/template").is_file()
+
+          raw_input = os.environ.get("INPUT_PACKAGES", "").strip()
+          if raw_input:
+              selected = raw_input.split()
+              for p in selected:
+                  if not valid_pkg(p):
+                      raise SystemExit(f"Unknown overlay package: {p}")
+          elif os.environ.get("EVENT_NAME") == "push":
+              changed = []
+              res = subprocess.run(["git", "diff", "--name-only", "HEAD~1", "HEAD"], text=True, capture_output=True)
+              if res.returncode == 0:
+                  changed_pkgs = set()
+                  for line in res.stdout.splitlines():
+                      parts = line.split("/")
+                      if len(parts) >= 2 and parts[0] == "srcpkgs" and parts[1] in all_set and valid_pkg(parts[1]):
+                          changed_pkgs.add(parts[1])
+                  changed = [p for p in all_pkgs if p in changed_pkgs]
+              selected = changed if changed else all_pkgs
+          else:
+              selected = all_pkgs
+
+          raw_shards = os.environ.get("MAX_SHARDS", "16").strip() or "16"
+          max_shards = max(1, min(int(raw_shards), 128))
+          n_shards = min(len(selected), max_shards) if selected else 0
+
+          buckets = [[] for _ in range(n_shards)]
+          for idx, pkg in enumerate(selected):
+              buckets[idx % n_shards].append(pkg)
+
+          arches = [
+              ("x86_64", "ubuntu-24.04"),
+              ("aarch64", "ubuntu-24.04-arm"),
+          ]
+          include = []
+          for arch, runner in arches:
+              for idx, bucket in enumerate(buckets):
+                  label = bucket[0] if len(bucket) == 1 else f"shard-{idx + 1}"
+                  include.append({
+                      "arch": arch,
+                      "runner": runner,
+                      "shard": label,
+                      "packages": " ".join(bucket),
+                  })
+
+          print(f"Planned {len(selected)} package(s) across {n_shards} shard(s)/arch ({len(include)} total jobs): {selected}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"has_jobs={'true' if include else 'false'}\n")
+              out.write(f"matrix={json.dumps({'include': include}, separators=(',', ':'))}\n")
+          PY
+
   build:
+    needs: plan
+    if: needs.plan.outputs.has_jobs == 'true'
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - arch: x86_64
-            runner: ubuntu-24.04
-          - arch: aarch64
-            runner: ubuntu-24.04-arm
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -53,7 +132,7 @@ jobs:
           ./xbps-src binary-bootstrap
       - name: Build recipes
         env:
-          PACKAGES: ${{ inputs.packages }}
+          PACKAGES: ${{ matrix.packages }}
         run: |
           read -r -a packages <<< "$PACKAGES"
           for pkg in "${packages[@]}"; do
@@ -66,7 +145,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: xbps-${{ matrix.arch }}
+          name: xbps-${{ matrix.arch }}-${{ matrix.shard }}
           path: upstream-build/hostdir/binpkgs/*.xbps
           if-no-files-found: warn
           retention-days: 7
