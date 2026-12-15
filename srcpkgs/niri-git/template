@@ -1,0 +1,53 @@
+# Template file for 'niri-git'
+pkgname=niri-git
+# Niri development snapshot. The last two fields are the commit time in UTC.
+version=26.04.20261212.080719
+revision=1
+_commit=87b894424e1e190517690de099542679a0eddb97
+wrksrc="niri-${_commit}"
+build_style=cargo
+build_helper="qemu"
+configure_args="--no-default-features --features dbus,xdp-gnome-screencast"
+hostmakedepends="pkg-config clang19-devel"
+makedepends="eudev-libudev-devel libxkbcommon-devel libinput-devel libgbm-devel
+ libdisplay-info-devel pipewire-devel pango-devel libseat-devel clang19-devel
+ gdk-pixbuf-devel graphene-devel gtk4-devel libadwaita-devel"
+depends="wayland"
+checkdepends="wayland"
+conflicts="niri"
+provides="niri-${version}_${revision}"
+short_desc="Scrollable-tiling Wayland compositor (development snapshot)"
+maintainer="PickaxeHit <pickaxe_hit@qq.com>"
+license="GPL-3.0-or-later"
+homepage="https://niri-wm.github.io/niri/"
+changelog="https://github.com/niri-wm/niri/commits/main/"
+distfiles="https://github.com/niri-wm/niri/archive/${_commit}.tar.gz>niri-${_commit}.tar.gz"
+checksum=cff0653fddc0f9cfe84f6ca3f153873ab50434202e5f8d7868660b857d94982b
+
+pre_check() {
+	export XDG_RUNTIME_DIR=$(mktemp -d "$wrksrc/runtime.XXXXXX")
+	ulimit -n 4096
+}
+
+do_check() {
+	# skip tests on musl - tests try to use libc::close_range, but only actually used with certain features
+	# https://github.com/YaLTeR/niri/issues/1954
+	# skip egl tests - requires surfaceless EGL to be available at test time
+	if [ "$XBPS_TARGET_LIBC" != "musl" ]; then
+		cargo test --target ${RUST_TARGET} --workspace --locked -- --skip=::egl
+	fi
+}
+
+post_install() {
+	local sh
+
+	vinstall resources/niri.desktop 644 usr/share/wayland-sessions
+	vinstall resources/niri-portals.conf 644 usr/share/xdg-desktop-portal
+
+	vsconf resources/default-config.kdl
+
+	for sh in bash fish zsh; do
+		vtargetrun "${DESTDIR}/usr/bin/niri" completions "${sh}" > "niri.${sh}"
+		vcompletion "niri.${sh}" "${sh}"
+	done
+}
