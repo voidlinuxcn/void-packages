@@ -9,7 +9,7 @@ diff --git a/src/handlers/xdg_shell.rs b/src/handlers/xdg_shell.rs
 index 38440c9..868bfa2 100644
 --- a/src/handlers/xdg_shell.rs
 +++ b/src/handlers/xdg_shell.rs
-@@ -98,7 +98,8 @@ impl XdgShellHandler for State {
+@@ -95,7 +95,8 @@ impl XdgShellHandler for State {
          // See if this comes from a touch grab.
          if let Some(touch) = self.niri.seat.get_touch() {
              touch.with_grab(|grab_serial, grab| {
@@ -23,11 +23,12 @@ diff --git a/src/tests/floating.rs b/src/tests/floating.rs
 index 3ceedfd..8425ad7 100644
 --- a/src/tests/floating.rs
 +++ b/src/tests/floating.rs
-@@ -2,10 +2,14 @@ use client::ClientId;
+@@ -2,10 +2,15 @@ use client::ClientId;
  use insta::assert_snapshot;
  use niri_config::Config;
  use niri_ipc::SizeChange;
 -use smithay::utils::Point;
++use smithay::backend::input::InputTime;
 +use smithay::input::touch::{DownEvent, MotionEvent};
 +use smithay::reexports::wayland_server::Resource as _;
 +use smithay::utils::{Point, SERIAL_COUNTER};
@@ -39,7 +40,7 @@ index 3ceedfd..8425ad7 100644
  
  // Sets up a fixture with two outputs and 100×100 window.
  fn set_up() -> (Fixture, ClientId, WlSurface) {
-@@ -409,6 +413,62 @@ fn moving_to_floating_doesnt_cancel_resize() {
+@@ -409,6 +414,62 @@ fn moving_to_floating_doesnt_cancel_resize() {
      );
  }
  
@@ -68,7 +69,7 @@ index 3ceedfd..8425ad7 100644
 +                slot,
 +                serial,
 +                location: Point::from((200., 200.)),
-+                time: 10,
++                time: InputTime::from_micros(10_000),
 +            },
 +        );
 +        state.move_request(toplevel.clone(), seat.clone(), serial);
@@ -78,7 +79,7 @@ index 3ceedfd..8425ad7 100644
 +            &MotionEvent {
 +                slot,
 +                location: Point::from((270., 200.)),
-+                time: 20,
++                time: InputTime::from_micros(20_000),
 +            },
 +        );
 +        touch.frame(state);
