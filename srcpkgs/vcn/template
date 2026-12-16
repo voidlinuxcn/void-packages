@@ -1,8 +1,8 @@
 # Template file for 'vcn'
 pkgname=vcn
 version=0.1.0
-revision=2
-_commit=b24bb90fc2f01d115a19f4e27575eba1e909878a
+revision=3
+_commit=dd7941934040c8a8ec5691eac65ffe5000091f1b
 archs="x86_64* aarch64*"
 wrksrc="source-packages-${_commit}"
 build_style=go
@@ -15,7 +15,7 @@ maintainer="Void Linux CN <voidlinuxcn@users.noreply.github.com>"
 license="custom:No-License-Specified"
 homepage="https://github.com/voidlinuxcn/source-packages"
 distfiles="https://codeload.github.com/voidlinuxcn/source-packages/tar.gz/${_commit}>${pkgname}-${version}_${revision}.tar.gz"
-checksum=7bd0448ebee447bc673a19e76516172d6330f8608f0e331abb3e36090495df33
+checksum=2143c772815a08ab53b74fa6ad8be66e6519567c61d8ddbbfc28fc28248c5511
 
 post_install() {
 	mv "${DESTDIR}/usr/bin/source-packages" "${DESTDIR}/usr/bin/vcn"
