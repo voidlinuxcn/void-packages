@@ -1,0 +1,38 @@
+Fix fd6_fence_write() on a7xx/a8xx so autotune actually writes the fence value.
+
+On CHIP >= A7XX, fd_gpu_events[FD_CACHE_CLEAN] has needs_seqno = false, so
+__event_write() emitted a 1-dword CP_EVENT_WRITE7 with write_enabled = false
+and never wrote the fence value to at->results->fence. As a result,
+fd_autotune's pending_results list never drained on a7xx/a8xx GPUs, leaking a
+fd_batch_result (~100 bytes) on every render pass.
+
+Match Turnip's write_fence_cs() by emitting CACHE_FLUSH_TS with
+write_enabled = true, EV_WRITE_USER_32B, EV_DST_RAM, address, and value on
+CHIP >= A7XX.
+
+--- a/src/gallium/drivers/freedreno/a6xx/fd6_emit.h
++++ b/src/gallium/drivers/freedreno/a6xx/fd6_emit.h
+@@ -263,7 +263,22 @@
+ static inline void
+ fd6_fence_write(fd_cs &cs, uint32_t val, struct fd_bo *bo, uint32_t offset)
+ {
+-   __event_write<CHIP>(cs, FD_CACHE_CLEAN, EV_WRITE_USER_32B, EV_DST_RAM, val, bo, offset);
++   if (CHIP >= A7XX) {
++      fd_pkt7(cs, CP_EVENT_WRITE, 4)
++         .add(CP_EVENT_WRITE7_0(
++            .event = CACHE_FLUSH_TS,
++            .write_src = EV_WRITE_USER_32B,
++            .write_dst = EV_DST_RAM,
++            .write_enabled = true,
++         ))
++         .add(CP_EVENT_WRITE_ADDR(
++            .bo = bo,
++            .bo_offset = offset,
++         ))
++         .add(val);
++   } else {
++      __event_write<CHIP>(cs, FD_CACHE_CLEAN, EV_WRITE_USER_32B, EV_DST_RAM, val, bo, offset);
++   }
+ }
+ 
+ template <chip CHIP>
