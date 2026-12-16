@@ -1,7 +1,7 @@
 # Template file for 'clash-verge-rev'
 pkgname=clash-verge-rev
-version=2.5.10
-revision=2
+version=2.6.0
+revision=1
 archs="x86_64 aarch64"
 short_desc="Tauri desktop proxy client with a bundled Mihomo core"
 maintainer="Void Linux CN <voidlinuxcn@users.noreply.github.com>"
@@ -15,11 +15,11 @@ create_wrksrc=yes
 case "$XBPS_TARGET_MACHINE" in
 	x86_64)
 		_debarch=amd64
-		_binary_checksum=add8564811ba4d2305da443288d23a26c5ed19674b676a0bb58b99ec4f7d13cf
+		_binary_checksum=0b2f77abbb1fd0c4bbf9069b5caa537e43fc78511175da7fbfc6de6de3d46e6d
 		;;
 	aarch64)
 		_debarch=arm64
-		_binary_checksum=729c3bdc84207984fd894cc0ff14e6451fc9335060b5c7efbe378a9f4dbdf8fd
+		_binary_checksum=10036704c2c4d2c59534098648757abda34abd10d1f59a9f710371f23e874262
 		;;
 esac
 distfiles="https://github.com/clash-verge-rev/clash-verge-rev/releases/download/v${version}/Clash.Verge_${version}_${_debarch}.deb
