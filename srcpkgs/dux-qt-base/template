@@ -21,7 +21,7 @@ license="LGPL-3.0-only"
 homepage="https://github.com/duxlabs-dev/dux-qt-base"
 changelog="https://github.com/duxlabs-dev/dux-qt-base/releases"
 distfiles="https://github.com/duxlabs-dev/dux-qt-base/archive/refs/tags/v${version}.tar.gz"
-checksum=3e62e3a43f17182d57b15e2d5b3677a651418c945fe9064f753fa161d6118130
+checksum=a50032212980ba649e0988baa80ed1f669b321f3d3ced02147057f5ee8c6be12
 
 post_install() {
 	vlicense LICENSE
