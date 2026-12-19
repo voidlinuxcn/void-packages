@@ -2,7 +2,7 @@
 pkgname=niri-git
 # Niri development snapshot. The last two fields are the commit time in UTC.
 version=26.04.20261212.080719
-revision=2
+revision=3
 _commit=87b894424e1e190517690de099542679a0eddb97
 wrksrc="niri-${_commit}"
 build_style=cargo
@@ -24,41 +24,6 @@ changelog="https://github.com/niri-wm/niri/commits/main/"
 distfiles="https://github.com/niri-wm/niri/archive/${_commit}.tar.gz>niri-${_commit}.tar.gz"
 checksum=cff0653fddc0f9cfe84f6ca3f153873ab50434202e5f8d7868660b857d94982b
 
-pre_build() {
-	# Work around Smithay#1883 / niri#3067: respond to zwp_text_input_v3::commit
-	# with done(serial) so clients (e.g. Chromium) do not lag cursor_rectangle by
-	# one commit cycle.
-	local cargo_home="${CARGO_HOME:-$HOME/.cargo}"
-	local ti_file=""
-	local f
-	if ! ls "$cargo_home"/git/checkouts/smithay-*/*/src/wayland/text_input/text_input_handle.rs >/dev/null 2>&1; then
-		cargo fetch --locked
-	fi
-	for f in "$cargo_home"/git/checkouts/smithay-*/*/src/wayland/text_input/text_input_handle.rs; do
-		if [ -f "$f" ]; then
-			ti_file="$f"
-			break
-		fi
-	done
-	if [ -z "$ti_file" ]; then
-		msg_error "smithay text_input_handle.rs not found under $cargo_home/git/checkouts\n"
-	fi
-	if ! grep -q "Smithay#1883" "$ti_file"; then
-		awk '
-			{ print }
-			/input_method\.done\(\);/ { in_done = 1; next }
-			in_done && /\}\);/ {
-				print ""
-				print "                // Smithay#1883 / niri#3067: acknowledge client commits."
-				print "                self.handle.done(false);"
-				in_done = 0
-				patched = 1
-			}
-			END { if (!patched) exit 1 }
-		' "$ti_file" > "${ti_file}.tmp" && mv "${ti_file}.tmp" "$ti_file"
-		msg_normal "Applied Smithay#1883 text_input_v3::done patch to $ti_file\n"
-	fi
-}
 
 pre_check() {
 	export XDG_RUNTIME_DIR=$(mktemp -d "$wrksrc/runtime.XXXXXX")
