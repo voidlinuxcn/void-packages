@@ -31,6 +31,9 @@ pre_build() {
 	local cargo_home="${CARGO_HOME:-$HOME/.cargo}"
 	local ti_file=""
 	local f
+	if ! ls "$cargo_home"/git/checkouts/smithay-*/*/src/wayland/text_input/text_input_handle.rs >/dev/null 2>&1; then
+		cargo fetch --locked
+	fi
 	for f in "$cargo_home"/git/checkouts/smithay-*/*/src/wayland/text_input/text_input_handle.rs; do
 		if [ -f "$f" ]; then
 			ti_file="$f"
