@@ -18,7 +18,7 @@ homepage="https://github.com/duxlabs-dev/dux-edit"
 changelog="https://github.com/duxlabs-dev/dux-edit/releases"
 # Release tarball ships the dux-qml-common submodule and vendored Go modules
 distfiles="https://github.com/duxlabs-dev/dux-edit/releases/download/v${version}/dedit-${version}.tar.gz"
-checksum=19eb44bd1829e2a93d15fb943bcdb67c122ff47fe785a7afd9a72e5adc5c5456
+checksum=bd94ae2eec27e1790fe6bee93d9311e6bccfec9b5c950656969fd5f479ded34b
 wrksrc="dedit-${version}"
 
 depends="dux-qt-base>=0.4.88_1 qt6-declarative"

@@ -1,0 +1,132 @@
+name: Build XBPS layer
+description: Bootstrap xbps-src with voidlinuxcn binary repo, mount prior layer packages, and build a shard
+inputs:
+  arch:
+    required: true
+  shard:
+    required: true
+  layer:
+    required: true
+  packages:
+    required: true
+  download-previous:
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Check recipes
+      shell: bash
+      run: |
+        if [ ! -d srcpkgs ]; then
+          echo "No recipes imported yet."
+          exit 1
+        fi
+
+    - name: Install static XBPS
+      shell: bash
+      env:
+        ARCH: ${{ inputs.arch }}
+      run: |
+        set -euo pipefail
+        mkdir -p xbps
+        curl -fL --retry 3 "https://repo-default.voidlinux.org/static/xbps-static-latest.$ARCH-musl.tar.xz" | tar -xJ -C xbps
+        echo "$GITHUB_WORKSPACE/xbps/usr/bin" >> "$GITHUB_PATH"
+
+    - name: Bootstrap
+      shell: bash
+      run: |
+        set -euo pipefail
+        git clone --depth=1 https://github.com/void-linux/void-packages.git upstream-build
+        # The official Wayland client is a qt6-base subpackage symlink.
+        if [ -L upstream-build/srcpkgs/qt6-wayland-client ]; then
+          rm upstream-build/srcpkgs/qt6-wayland-client
+        fi
+        cp -a srcpkgs/. upstream-build/srcpkgs/
+
+        # Mount published voidlinuxcn binary repository (priority between local binpkgs=10 and official Void=20)
+        mkdir -p upstream-build/etc/xbps.d/custom upstream-build/etc/repo-keys
+        cat > upstream-build/etc/xbps.d/custom/15-voidlinuxcn.conf <<'CONF'
+        repository=https://github.com/voidlinuxcn/void-packages/releases/download/repo-xbps
+        CONF
+        cat > "upstream-build/etc/repo-keys/62:5a:f4:ab:ac:6b:22:e1:6f:fa:30:1a:8e:d5:04:e0.plist" <<'PLIST'
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+        	<key>public-key</key>
+        	<data>LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUlJQ0lqQU5CZ2txaGtpRzl3MEJBUUVGQUFPQ0FnOEFNSUlDQ2dLQ0FnRUF5WWpsTStQV29MeXVzZUNKWEVXNgpUaWVmSDdqenVNK0pZV1pObmswMHpRUUQ1aXFHb3JTbVp4K2haWnlvb29TNFBkYThUMmhybXhGNktzaUl2aUloCnp2NEJiL3Vjd3h6ZnpXZUNRRzQvWTFaYXJEZHFEeWZRRmRDTW5tNW1SR3I3cWp0eCs4VnF2c3JTc1I4RXV3MmIKTnNQeWdOZk1DdFltdWQ3Mllyc0FIZzNwbG5VZVdLZ0hQUkNad0p2Q3NjcitVUE9zQWlZb3JIWk1tcXU5dEorNApoRmFKcDJtQ2Q4UGpORGZiOHg3b2Y3OFBQdWxiVjNyZVJGWlNEZUFYc2w1cExTMkkwWGsvWlN0RjhDQ1IyT3BtClI4TEgrUjZTUDMvelFOY0tnZU44eUo0RjF2WDZRcFd2RjNZUEgvTVNoSnQxTTFBZThzWC9hajNhTlM3ZlRQUE8KMGd6TEQxSGphWi9ldk5MR0VES3BkYXl2emY4N0FqVXVXN3hiMUJEUDZOV0VETXMwUzFoZDVCWVZSUG9CRUM3TgpjR05ESi96WWVOdEZTTEFjTmNlUXVtL1E1U3RvcWR6YmRMUkFtRlNEd0xRd1NxbDN5Njh3WmcrMGduakppSXhZClJFc1BXWWd4ODlBLzRJblh6RXpuTHpRYm1nQkxnckg0eFh2bUVJRjNueGpKUWdPejhLMkhHMkNtQU5YY0dyNmEKTHhCRkdCQThHWmw4TFVCUUp0YlROczBYak8rNFNweGNRK1hYbnVQM09pU3UzdlczczcxUmVaVnpyM20rdlZFUApHQ3FrRkRPaGlIMHlRTmlkUWllc0g0SzhobWRaY3YvUEFHVGZIYTR1dnl1c1NYM0ZXTSt2a2VNczVnOU5OcERsClFBVFJBdGVON0JRbGFya3BJUGJtSkZjQ0F3RUFBUT09Ci0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLQo=</data>
+        	<key>public-key-size</key>
+        	<integer>4096</integer>
+        	<key>signature-by</key>
+        	<string>Void Linux CN</string>
+        </dict>
+        </plist>
+        PLIST
+
+        sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+        cd upstream-build
+        ./xbps-src binary-bootstrap
+
+    - name: Download previous layer packages
+      if: inputs.download-previous == 'true'
+      uses: actions/download-artifact@v4
+      with:
+        pattern: xbps-${{ inputs.arch }}-*
+        path: prev-binpkgs
+        merge-multiple: true
+
+    - name: Index previous layer packages
+      if: inputs.download-previous == 'true'
+      shell: bash
+      env:
+        ARCH: ${{ inputs.arch }}
+      run: |
+        set -euo pipefail
+        mkdir -p upstream-build/hostdir/binpkgs
+        : > prev-binpkgs.list
+        count=0
+        while IFS= read -r -d '' f; do
+          base="$(basename "$f")"
+          cp -f "$f" "upstream-build/hostdir/binpkgs/$base"
+          echo "$base" >> prev-binpkgs.list
+          count=$((count + 1))
+        done < <(find prev-binpkgs -type f -name '*.xbps' -print0)
+        if [ "$count" -gt 0 ]; then
+          XBPS_ARCH="$ARCH" xbps-rindex -a upstream-build/hostdir/binpkgs/*.xbps
+          echo "Indexed $count package(s) from previous layer(s) into local binpkgs"
+        fi
+
+    - name: Build recipes
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        read -r -a packages <<< "$PACKAGES"
+        for pkg in "${packages[@]}"; do
+          if [[ ! $pkg =~ ^[a-zA-Z0-9][a-zA-Z0-9+._-]*$ || ! -f srcpkgs/$pkg/template ]]; then
+            echo "Unknown overlay package: $pkg" >&2
+            exit 1
+          fi
+        done
+        bash scripts/build.sh "${packages[@]}"
+
+    - name: Prune inherited packages before upload
+      if: always() && inputs.download-previous == 'true'
+      shell: bash
+      run: |
+        if [ -f prev-binpkgs.list ]; then
+          while IFS= read -r base; do
+            [ -n "$base" ] && rm -f "upstream-build/hostdir/binpkgs/$base"
+          done < prev-binpkgs.list
+        fi
+
+    - name: Upload built packages
+      uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: xbps-${{ inputs.arch }}-l${{ inputs.layer }}-${{ inputs.shard }}
+        path: upstream-build/hostdir/binpkgs/*.xbps
+        if-no-files-found: warn
+        retention-days: 7

@@ -6,7 +6,7 @@ on:
         description: "Space-separated overlay packages (empty builds all)"
         type: string
       max_shards:
-        description: "Max parallel shards per arch (1-128, default 16)"
+        description: "Max parallel shards per arch per layer (1-128, default 16)"
         type: string
         default: "16"
   push:
@@ -15,14 +15,21 @@ on:
       - 'srcpkgs/**'
       - 'scripts/build.sh'
       - '.github/workflows/build.yml'
+      - '.github/actions/**'
 permissions:
   contents: read
 jobs:
   plan:
     runs-on: ubuntu-24.04
     outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
-      has_jobs: ${{ steps.plan.outputs.has_jobs }}
+      matrix_l0: ${{ steps.plan.outputs.matrix_l0 }}
+      has_l0: ${{ steps.plan.outputs.has_l0 }}
+      matrix_l1: ${{ steps.plan.outputs.matrix_l1 }}
+      has_l1: ${{ steps.plan.outputs.has_l1 }}
+      matrix_l2: ${{ steps.plan.outputs.matrix_l2 }}
+      has_l2: ${{ steps.plan.outputs.has_l2 }}
+      matrix_l3: ${{ steps.plan.outputs.matrix_l3 }}
+      has_l3: ${{ steps.plan.outputs.has_l3 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -67,86 +74,170 @@ jobs:
           else:
               selected = all_pkgs
 
+          # Parse overlay templates to build provider -> source package mapping and dependency graph
+          def extract_var_values(text, varname):
+              vals = []
+              for match in re.finditer(rf'(?:^|\n)\s*{varname}\+?=(?:"([^"]*)"|\'([^\']*)\'|([^\s#]+))', text):
+                  raw = match.group(1) or match.group(2) or match.group(3) or ""
+                  vals.extend(raw.split())
+              return vals
+
+          def strip_ver(tok):
+              tok = re.split(r"(?:>=|<=|=|<|>|~)", tok, maxsplit=1)[0]
+              tok = re.sub(r"-\$\{[^}]+\}.*$", "", tok)
+              tok = re.sub(r"-[0-9].*$", "", tok)
+              return tok.strip()
+
+          provider_to_pkg = {}
+          for p in all_pkgs:
+              tmpl = Path(f"srcpkgs/{p}/template")
+              if not tmpl.is_file():
+                  continue
+              text = tmpl.read_text()
+              provider_to_pkg[p] = p
+              for sm in re.finditer(r"(?:^|\n)\s*([A-Za-z0-9_+.-]+)_package\s*\(\)", text):
+                  provider_to_pkg[sm.group(1)] = p
+              for tok in extract_var_values(text, "provides"):
+                  name = strip_ver(tok)
+                  if name and "$" not in name:
+                      provider_to_pkg[name] = p
+
+          for entry in Path("srcpkgs").iterdir():
+              if entry.is_symlink():
+                  target = entry.resolve().name
+                  if target in all_set:
+                      provider_to_pkg[entry.name] = target
+
+          sel_set = set(selected)
+          deps = {p: set() for p in selected}
+          for p in selected:
+              text = Path(f"srcpkgs/{p}/template").read_text()
+              raw_deps = []
+              for v in ("depends", "makedepends", "hostmakedepends", "checkdepends"):
+                  raw_deps.extend(extract_var_values(text, v))
+              for tok in raw_deps:
+                  name = strip_ver(tok)
+                  if not name or "$" in name:
+                      continue
+                  owner = provider_to_pkg.get(name)
+                  if owner and owner != p and owner in sel_set:
+                      deps[p].add(owner)
+
+          # Topological layering (up to 4 layers; deeper chains fold into layer 3 in topological order)
+          layers = []
+          placed = set()
+          while len(placed) < len(selected):
+              layer = [p for p in selected if p not in placed and deps[p].issubset(placed)]
+              if not layer:
+                  layer = [p for p in selected if p not in placed]
+              layers.append(layer)
+              placed.update(layer)
+
+          MAX_LAYERS = 4
+          if len(layers) > MAX_LAYERS:
+              merged_tail = [p for l in layers[MAX_LAYERS - 1:] for p in l]
+              layers = layers[:MAX_LAYERS - 1] + [merged_tail]
+
           raw_shards = os.environ.get("MAX_SHARDS", "16").strip() or "16"
           max_shards = max(1, min(int(raw_shards), 128))
-          n_shards = min(len(selected), max_shards) if selected else 0
-
-          buckets = [[] for _ in range(n_shards)]
-          for idx, pkg in enumerate(selected):
-              buckets[idx % n_shards].append(pkg)
-
           arches = [
               ("x86_64", "ubuntu-24.04"),
               ("aarch64", "ubuntu-24.04-arm"),
           ]
-          include = []
-          for arch, runner in arches:
-              for idx, bucket in enumerate(buckets):
-                  label = bucket[0] if len(bucket) == 1 else f"shard-{idx + 1}"
-                  include.append({
-                      "arch": arch,
-                      "runner": runner,
-                      "shard": label,
-                      "packages": " ".join(bucket),
-                  })
 
-          print(f"Planned {len(selected)} package(s) across {n_shards} shard(s)/arch ({len(include)} total jobs): {selected}")
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-              out.write(f"has_jobs={'true' if include else 'false'}\n")
-              out.write(f"matrix={json.dumps({'include': include}, separators=(',', ':'))}\n")
+              for layer_idx in range(MAX_LAYERS):
+                  layer_pkgs = layers[layer_idx] if layer_idx < len(layers) else []
+                  include = []
+                  if layer_pkgs:
+                      # If last layer absorbed deeper dependencies, keep them sequential in 1 shard
+                      effective_max = 1 if (layer_idx == MAX_LAYERS - 1 and any(deps[p] & set(layer_pkgs) for p in layer_pkgs)) else max_shards
+                      n_shards = min(len(layer_pkgs), effective_max)
+                      buckets = [[] for _ in range(n_shards)]
+                      for idx, pkg in enumerate(layer_pkgs):
+                          buckets[idx % n_shards].append(pkg)
+                      for arch, runner in arches:
+                          for idx, bucket in enumerate(buckets):
+                              label = bucket[0] if len(bucket) == 1 else f"shard-{idx + 1}"
+                              include.append({
+                                  "arch": arch,
+                                  "runner": runner,
+                                  "shard": label,
+                                  "packages": " ".join(bucket),
+                              })
+                  print(f"Layer {layer_idx}: {len(layer_pkgs)} package(s), {len(include)} job(s): {layer_pkgs}")
+                  out.write(f"has_l{layer_idx}={'true' if include else 'false'}\n")
+                  out.write(f"matrix_l{layer_idx}={json.dumps({'include': include}, separators=(',', ':'))}\n")
           PY
 
-  build:
-    name: Build (${{ matrix.arch }} / ${{ matrix.shard }})
-    needs: plan
-    if: needs.plan.outputs.has_jobs == 'true'
+  build-l0:
+    name: Build L0 (${{ matrix.arch }} / ${{ matrix.shard }})
+    needs: [plan]
+    if: needs.plan.outputs.has_l0 == 'true'
     strategy:
       fail-fast: false
-      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+      matrix: ${{ fromJson(needs.plan.outputs.matrix_l0) }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
-      - name: Check recipes
-        run: |
-          if [ ! -d srcpkgs ]; then
-            echo "No recipes imported yet."
-            exit 1
-          fi
-      - name: Install static XBPS
-        env:
-          ARCH: ${{ matrix.arch }}
-        run: |
-          set -euo pipefail
-          mkdir -p xbps
-          curl -fL --retry 3 "https://repo-default.voidlinux.org/static/xbps-static-latest.$ARCH-musl.tar.xz" | tar -xJ -C xbps
-          echo "$GITHUB_WORKSPACE/xbps/usr/bin" >> "$GITHUB_PATH"
-      - name: Bootstrap
-        run: |
-          git clone --depth=1 https://github.com/void-linux/void-packages.git upstream-build
-          # The official Wayland client is a qt6-base subpackage symlink.
-          if [ -L upstream-build/srcpkgs/qt6-wayland-client ]; then
-            rm upstream-build/srcpkgs/qt6-wayland-client
-          fi
-          cp -a srcpkgs/. upstream-build/srcpkgs/
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-          cd upstream-build
-          ./xbps-src binary-bootstrap
-      - name: Build recipes
-        env:
-          PACKAGES: ${{ matrix.packages }}
-        run: |
-          read -r -a packages <<< "$PACKAGES"
-          for pkg in "${packages[@]}"; do
-            if [[ ! $pkg =~ ^[a-zA-Z0-9][a-zA-Z0-9+._-]*$ || ! -f srcpkgs/$pkg/template ]]; then
-              echo "Unknown overlay package: $pkg" >&2
-              exit 1
-            fi
-          done
-          bash scripts/build.sh "${packages[@]}"
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - uses: ./.github/actions/build-layer
         with:
-          name: xbps-${{ matrix.arch }}-${{ matrix.shard }}
-          path: upstream-build/hostdir/binpkgs/*.xbps
-          if-no-files-found: warn
-          retention-days: 7
+          arch: ${{ matrix.arch }}
+          shard: ${{ matrix.shard }}
+          layer: "0"
+          packages: ${{ matrix.packages }}
+          download-previous: "false"
+
+  build-l1:
+    name: Build L1 (${{ matrix.arch }} / ${{ matrix.shard }})
+    needs: [plan, build-l0]
+    if: needs.plan.outputs.has_l1 == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.matrix_l1) }}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/build-layer
+        with:
+          arch: ${{ matrix.arch }}
+          shard: ${{ matrix.shard }}
+          layer: "1"
+          packages: ${{ matrix.packages }}
+          download-previous: "true"
+
+  build-l2:
+    name: Build L2 (${{ matrix.arch }} / ${{ matrix.shard }})
+    needs: [plan, build-l0, build-l1]
+    if: needs.plan.outputs.has_l2 == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.matrix_l2) }}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/build-layer
+        with:
+          arch: ${{ matrix.arch }}
+          shard: ${{ matrix.shard }}
+          layer: "2"
+          packages: ${{ matrix.packages }}
+          download-previous: "true"
+
+  build-l3:
+    name: Build L3 (${{ matrix.arch }} / ${{ matrix.shard }})
+    needs: [plan, build-l0, build-l1, build-l2]
+    if: needs.plan.outputs.has_l3 == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.matrix_l3) }}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/build-layer
+        with:
+          arch: ${{ matrix.arch }}
+          shard: ${{ matrix.shard }}
+          layer: "3"
+          packages: ${{ matrix.packages }}
+          download-previous: "true"

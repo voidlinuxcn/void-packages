@@ -22,7 +22,7 @@ license="MIT"
 homepage="https://duxlabs.dev"
 changelog="https://github.com/duxlabs-dev/dux-shell/releases"
 distfiles="https://github.com/duxlabs-dev/dux-shell/releases/download/v${version}/dms-source.tar.gz"
-checksum=eb123cad7e8f3ba5932310610609872fb1fe5cd2f7a00321c63fc9837f5a8385
+checksum=fc98b50abea671dac5e345b076381b76fa16e86c12885d4a5932161a31909284
 
 # Optional feature deps are listed in distro/void/README.md.
 depends="dux-qt-base>=0.4.88_1 accountsservice matugen dbus elogind mesa-dri"

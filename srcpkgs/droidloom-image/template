@@ -19,11 +19,11 @@ changelog="https://github.com/denialwm/droidloom/releases"
 case "$XBPS_TARGET_MACHINE" in
 	x86_64)
 		_pkg_file="droidloom-image-${_upstream_ver}-${_upstream_rel}-x86_64.pkg.tar.zst"
-		_pkg_checksum=2db1a6086167e7faa942d68ca10e198d9856ce18edfbe333c18d23cfbfcf6990
+		_pkg_checksum=f48b57cf11e9cea4f52e07cd0b3bc971de42b184c7e60600c6892342c7f1f3bc
 		;;
 	aarch64)
 		_pkg_file="droidloom-image-${_upstream_ver}-${_upstream_rel}-aarch64.pkg.tar.zst"
-		_pkg_checksum=309ce0723c5e88b89f7b4a7ddc6b49925a30100d12da06537666dade3aacaf85
+		_pkg_checksum=f46a4769777d5cbc054943c967d529a130fa60838c87a4543e67b09aa7418a8b
 		;;
 	*)
 		broken="Unsupported architecture: $XBPS_TARGET_MACHINE"

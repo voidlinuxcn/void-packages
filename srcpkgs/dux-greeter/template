@@ -21,7 +21,7 @@ license="MIT"
 homepage="https://github.com/duxlabs-dev/dux-greeter"
 changelog="https://github.com/duxlabs-dev/dux-greeter/releases"
 distfiles="https://github.com/duxlabs-dev/dux-greeter/releases/download/v${version}/dank-greeter-${version}.tar.gz"
-checksum=44a552c4733c5ba9a2570e3eb24e66b8d4684375ff0514f231f645dcfd847f80
+checksum=030ddc89300350f1755adab8c1e51f05b3246df4cf46fa3163249cbe0a98a797
 
 conflicts="dux-greeter-git"
 replaces="dms-greeter>=0"
