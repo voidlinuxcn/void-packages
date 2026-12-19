@@ -1,7 +1,8 @@
 # Template file for 'dux-qt-base'
 pkgname=dux-qt-base
-version=0.4.81
+version=0.4.88
 revision=1
+wrksrc="dux-qt-runtime-${version}"
 build_style=cmake
 configure_args="-DCMAKE_BUILD_TYPE=RelWithDebInfo
  -DCMAKE_INSTALL_LIBDIR=lib
@@ -15,13 +16,14 @@ makedepends="qt6-base-private-devel qt6-declarative-private-devel
  wayland-protocols libxcb-devel libxkbcommon-devel pipewire-devel pam-devel
  polkit-devel glib-devel libdrm-devel MesaLib-devel Vulkan-Headers"
 depends="qt6-wayland"
+provides="dux-qt-runtime-${version}_${revision}"
 short_desc="Quickshell QML runtime as a shared library with a C entry point"
 maintainer="Dux Labs <DuxLabsDev@gmail.com>"
 license="LGPL-3.0-only"
-homepage="https://github.com/duxlabs-dev/dux-qt-base"
-changelog="https://github.com/duxlabs-dev/dux-qt-base/releases"
-distfiles="https://github.com/duxlabs-dev/dux-qt-base/archive/refs/tags/v${version}.tar.gz"
-checksum=a50032212980ba649e0988baa80ed1f669b321f3d3ced02147057f5ee8c6be12
+homepage="https://github.com/duxlabs-dev/dux-qt-runtime"
+changelog="https://github.com/duxlabs-dev/dux-qt-runtime/releases"
+distfiles="https://github.com/duxlabs-dev/dux-qt-runtime/archive/refs/tags/v${version}.tar.gz"
+checksum=65a05a371967cd6b34310858dc7eed0b7ddb6b050cbdedf91229d499e6c4b2fc
 
 post_install() {
 	vlicense LICENSE
@@ -30,6 +32,7 @@ post_install() {
 
 dux-qt-base-devel_package() {
 	depends="${sourcepkg}>=${version}_${revision} pkg-config"
+	provides="dux-qt-runtime-devel-${version}_${revision}"
 	short_desc+=" - development files"
 	pkg_install() {
 		vmove usr/include

@@ -6,8 +6,8 @@
 # submodule and vendored Go dependencies.
 # CI rewrites version/checksum from the selected release tag before building.
 pkgname=dux-greeter
-version=2.1.2
-revision=2
+version=2.2.1
+revision=1
 build_wrksrc="core"
 build_style=go
 hostmakedepends="make tar"
@@ -21,19 +21,20 @@ license="MIT"
 homepage="https://github.com/duxlabs-dev/dux-greeter"
 changelog="https://github.com/duxlabs-dev/dux-greeter/releases"
 distfiles="https://github.com/duxlabs-dev/dux-greeter/releases/download/v${version}/dank-greeter-${version}.tar.gz"
-checksum=38d4d5e0d2d2e1d7f556c8af34e314787ed522768bd660c1957c108e283e32f6
+checksum=44a552c4733c5ba9a2570e3eb24e66b8d4684375ff0514f231f645dcfd847f80
 
 conflicts="dux-greeter-git"
 replaces="dms-greeter>=0"
 provides="dms-greeter-${version}_${revision}"
 
-depends="greetd quickshell acl-progs dbus elogind pam_rundir mesa-dri"
+depends="greetd dux-qt-base>=0.4.88_1 acl-progs dbus elogind pam_rundir mesa-dri"
 
 # Cache dir the greeter uses as $HOME (owned by greetd's _greeter user);
 # also holds the extracted embedded UI.
 make_dirs="/var/cache/dms-greeter 0750 _greeter _greeter"
 
 pre_build() {
+	export GOTOOLCHAIN=auto
 	# Bake the quickshell UI into the embed dir consumed by go:embed
 	make sync-shell
 }

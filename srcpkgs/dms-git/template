@@ -1,17 +1,17 @@
 # Template file for 'dms-git'
 pkgname=dms-git
-# Dux 2.2 beta snapshot. The last two fields are the commit time in UTC.
-version=2.2.0.20261216.123251
+# Dux 2.2 snapshot. The last two fields are the commit time in UTC.
+version=2.2.1.20261219.003919
 revision=1
-_commit=1df73a4df9312ccc86d1a48cf38f4ae8e69f2d65
-_qml_commit=f89d9f73f325c45a4e69ed6985ccf6654987efd6
+_commit=0b4a0239121c370553caa3e104ba1109a6620691
+_qml_commit=e34fbea8972dfa64049ffc4cfd009d94cde0ee9e
 build_style=go
 build_wrksrc="core"
 hostmakedepends="make tar"
 go_import_path="github.com/duxlabs-dev/dux-shell/core"
 go_package="${go_import_path}/cmd/dms"
 go_build_tags="distro_binary withshell"
-go_ldflags="-X main.Version=2.2.0-beta+git.${_commit:0:8} -X main.commit=${_commit:0:8}"
+go_ldflags="-X main.Version=2.2.1+git.${_commit:0:8} -X main.commit=${_commit:0:8}"
 short_desc="Dux Modular Shell for Wayland (development snapshot)"
 maintainer="PickaxeHit <pickaxe_hit@qq.com>"
 license="MIT"
@@ -19,13 +19,13 @@ homepage="https://duxlabs.dev"
 changelog="https://github.com/duxlabs-dev/dux-shell/commits/master/"
 distfiles="https://github.com/duxlabs-dev/dux-shell/archive/${_commit}.tar.gz>dux-shell-${_commit}.tar.gz
  https://github.com/duxlabs-dev/dux-qml-common/archive/${_qml_commit}.tar.gz>dux-qml-common-${_qml_commit}.tar.gz"
-checksum="a32de43ea8d261232f8b57c09ee050aba1b6813ad49b881b76254b09626a67f1
- feb85d91e56c6ced63f6ef1ec7f864689beb3a6469224d320fe36f5d78b603b7"
+checksum="687149a71c5e444da8e0b1efbc3bd339e3eceae5b44fa73615c025d7f204c280
+ 03d26ff696bf6aba7f9e30531d31ec2d9e9a7e8b0a4bd12721817906cde6766b"
 skip_extraction="dux-qml-common-${_qml_commit}.tar.gz"
 
 conflicts="dms"
 provides="dms-${version}_${revision}"
-depends="dux-qt-base>=0.4.81_1 accountsservice matugen dbus elogind mesa-dri"
+depends="dux-qt-base>=0.4.88_1 accountsservice matugen dbus elogind mesa-dri"
 
 post_extract() {
 	# Populate the gitlink used by quickshell/DCommon before embedding the UI.
@@ -47,6 +47,9 @@ post_install() {
 	vinstall "${assets}/dev.duxlabs.shell.desktop" 644 usr/share/applications
 	vinstall "${assets}/dev.duxlabs.shell.notepad.desktop" 644 usr/share/applications
 	vinstall "${assets}/dev.duxlabs.shell.svg" 644 usr/share/icons/hicolor/scalable/apps
+	if [ -f "${assets}/polkit/dev.duxlabs.shell.rules" ]; then
+		vinstall "${assets}/polkit/dev.duxlabs.shell.rules" 644 usr/share/polkit-1/rules.d
+	fi
 	if [ -z "$CROSS_BUILD" ]; then
 		"$bin" completion bash > dms.bash
 		"$bin" completion zsh > dms.zsh

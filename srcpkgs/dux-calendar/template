@@ -3,7 +3,7 @@
 # Standalone Dux Labs calendar app; installs the 'dcal' binary with the
 # Quickshell UI embedded (-tags withshell).
 pkgname=dux-calendar
-version=2.1.2
+version=2.2.1
 revision=1
 build_style=go
 build_wrksrc="core"
@@ -18,15 +18,16 @@ homepage="https://github.com/duxlabs-dev/dux-calendar"
 changelog="https://github.com/duxlabs-dev/dux-calendar/releases"
 # Release tarball ships the dux-qml-common submodule and vendored Go modules
 distfiles="https://github.com/duxlabs-dev/dux-calendar/releases/download/v${version}/dankcalendar-${version}.tar.gz"
-checksum=490daf4f86069c03000f03f2863a9e4a0bd63efb4c23ab104b39c794f053c66e
+checksum=309b4ce6d19251357c06686f2f45ba39c18f0e20458f5eeb08f42222e0518e78
 wrksrc="dankcalendar-${version}"
 
-depends="quickshell libsecret qt6-declarative"
+depends="dux-qt-base>=0.4.88_1 libsecret qt6-declarative"
 replaces="dankcalendar>=0"
 provides="dankcalendar-${version}_${revision}"
 
 # Embed the quickshell UI and build it into the binary.
 pre_build() {
+	export GOTOOLCHAIN=auto
 	rm -rf internal/shellembed/dist
 	cp -aL "${wrksrc}/quickshell" internal/shellembed/dist
 	rm -rf internal/shellembed/dist/scripts
