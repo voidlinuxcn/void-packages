@@ -1,6 +1,6 @@
 # Template file for 'flclash'
 pkgname=flclash
-version=0.9.6
+version=0.9.7
 revision=1
 archs="x86_64 aarch64"
 short_desc="Flutter desktop proxy client with a bundled Mihomo core"
@@ -15,11 +15,11 @@ create_wrksrc=yes
 case "$XBPS_TARGET_MACHINE" in
 	x86_64)
 		_debarch=amd64
-		_binary_checksum=e5ebe87a9132f01922796ca0c36bebc8f57a669e66c853ec2e5e50afaceed239
+		_binary_checksum=e4a6f40e77fd4d8653c98675012f2290602e8af73bde0f6e3750c62de740a999
 		;;
 	aarch64)
 		_debarch=arm64
-		_binary_checksum=98b9624f5bcc9fd9fd41029aabc7deb620ad332d5c4f1a517f26870e3ca91aa3
+		_binary_checksum=36b2aae18cb75281251a520d6c528b2d6159a7044d1bb6153c8e5ba7a6130673
 		;;
 esac
 distfiles="https://github.com/concord-net/FlClash/releases/download/v${version}/FlClash-${version}-linux-${_debarch}.deb
@@ -33,7 +33,7 @@ do_install() {
 	# The desktop runner does not load the bundled Java bridge.
 	rm "${DESTDIR}/opt/FlClash/lib/libdartjni.so"
 	vcopy usr/share/icons usr/share
-	vinstall usr/share/applications/FlClash.desktop 644 usr/share/applications
+	vinstall usr/share/applications/com.follow.clash.desktop 644 usr/share/applications
 	vbin "$FILESDIR/flclash"
 	vdoc "$FILESDIR/SOURCES.md"
 	ln -s flclash "${DESTDIR}/usr/bin/FlClash"
