@@ -1,9 +1,9 @@
 # Template file for 'droidloom-image'
 pkgname=droidloom-image
-version=0.1.0.67
+version=0.1.0.69
 revision=1
 _upstream_ver=0.1.0
-_upstream_rel=67
+_upstream_rel=69
 archs="x86_64 aarch64"
 hostmakedepends="tar zstd"
 depends="droidloom-base>=0.1.0.49_1"
@@ -19,11 +19,11 @@ changelog="https://github.com/denialwm/droidloom/releases"
 case "$XBPS_TARGET_MACHINE" in
 	x86_64)
 		_pkg_file="droidloom-image-${_upstream_ver}-${_upstream_rel}-x86_64.pkg.tar.zst"
-		_pkg_checksum=f48b57cf11e9cea4f52e07cd0b3bc971de42b184c7e60600c6892342c7f1f3bc
+		_pkg_checksum=b9478fa630b876e95bce5c8f06923b7a247030fb71c69ee09c77384d394dddcc
 		;;
 	aarch64)
 		_pkg_file="droidloom-image-${_upstream_ver}-${_upstream_rel}-aarch64.pkg.tar.zst"
-		_pkg_checksum=f46a4769777d5cbc054943c967d529a130fa60838c87a4543e67b09aa7418a8b
+		_pkg_checksum=ff4955ce3d4c69d4b420bdc65264e0acd4ef8d33445f6f4ce2fa91c3ec38d280
 		;;
 	*)
 		broken="Unsupported architecture: $XBPS_TARGET_MACHINE"

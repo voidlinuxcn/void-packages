@@ -1,9 +1,9 @@
 # Template file for 'droidloom-runtime'
 pkgname=droidloom-runtime
-version=0.1.0.67
+version=0.1.0.69
 revision=1
 _upstream_ver=0.1.0
-_upstream_rel=67
+_upstream_rel=69
 archs="x86_64 aarch64"
 build_style=cargo
 hostmakedepends="pkg-config clang19-devel glslang python3"
@@ -18,7 +18,7 @@ license="GPL-3.0-or-later"
 homepage="https://github.com/denialwm/droidloom"
 changelog="https://github.com/denialwm/droidloom/releases"
 distfiles="https://github.com/denialwm/droidloom/archive/refs/tags/v${_upstream_ver}-${_upstream_rel}.tar.gz"
-checksum=8e8b754f90cd9ba5d6d869b09608b6c0367cf81b7810397624745ec753fb5a0d
+checksum=294e92f62caf58f7e03370bfd6236293b604a1b69b575195243c317f5c466372
 
 _host_crates="
  droidloom-supervisor

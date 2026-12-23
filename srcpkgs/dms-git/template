@@ -1,10 +1,10 @@
 # Template file for 'dms-git'
 pkgname=dms-git
 # Dux 2.2 snapshot. The last two fields are the commit time in UTC.
-version=2.2.1.20261219.003919
+version=2.2.1.20261223.022115
 revision=1
-_commit=0b4a0239121c370553caa3e104ba1109a6620691
-_qml_commit=e34fbea8972dfa64049ffc4cfd009d94cde0ee9e
+_commit=1329cd1a1029f140e872f4d95139457a19807d99
+_qml_commit=6f08904fdc1e8bcc72657fe603c6b479ec62a9b2
 build_style=go
 build_wrksrc="core"
 hostmakedepends="make tar"
@@ -19,13 +19,13 @@ homepage="https://duxlabs.dev"
 changelog="https://github.com/duxlabs-dev/dux-shell/commits/master/"
 distfiles="https://github.com/duxlabs-dev/dux-shell/archive/${_commit}.tar.gz>dux-shell-${_commit}.tar.gz
  https://github.com/duxlabs-dev/dux-qml-common/archive/${_qml_commit}.tar.gz>dux-qml-common-${_qml_commit}.tar.gz"
-checksum="687149a71c5e444da8e0b1efbc3bd339e3eceae5b44fa73615c025d7f204c280
- 03d26ff696bf6aba7f9e30531d31ec2d9e9a7e8b0a4bd12721817906cde6766b"
+checksum="4ab795549ea02740d2eae323749a1116143cb16033f451d94c35c3597e8f7ab3
+ 192619e4448540bb8f182fa700a27bacbbc5b7cf48a1fd0b96145b85ffa3c40a"
 skip_extraction="dux-qml-common-${_qml_commit}.tar.gz"
 
 conflicts="dms"
 provides="dms-${version}_${revision}"
-depends="dux-qt-base>=0.4.88_1 accountsservice matugen dbus elogind mesa-dri"
+depends="dux-qt-base>=0.4.89_1 accountsservice matugen dbus elogind mesa-dri"
 
 post_extract() {
 	# Populate the gitlink used by quickshell/DCommon before embedding the UI.
